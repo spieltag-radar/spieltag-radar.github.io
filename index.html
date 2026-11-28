@@ -511,14 +511,15 @@ async function getJSON(url, ttlMs) {
 
 /* ================= Zustand ================= */
 const state = {
-  view: store.get("sr_view", "teams"),
+  // Nach mehr als 5 Minuten Pause (auch wenn das Handy die App zwischendurch beendet hat) immer auf Start beginnen
+  view: Date.now() - store.get("sr_hidden", 0) > 5 * 60000 ? "teams" : store.get("sr_view", "teams"),
   day: new Date(),
   spoiler: store.get("sr_spoiler", false),
   revealed: new Set(),
   tableComp: store.get("sr_table", "ger.1"),
   tablesRevealed: false,
   tableSub: store.get("sr_tablesub", "table"),
-  compSel: store.get("sr_comp", null),
+  compSel: Date.now() - store.get("sr_hidden", 0) > 5 * 60000 ? null : store.get("sr_comp", null),
   compSub: store.get("sr_compsub", "games"),
   compRound: null, compRoundFor: null,
   hasLive: false
@@ -993,17 +994,25 @@ async function teamEventsPlus(id, evs) {
 const wd = iso => berlin(iso, { weekday: "long" });
 const hm = iso => berlin(iso, { hour: "2-digit", minute: "2-digit" });
 async function viewTeams() {
-  const todayStr = ymd(new Date());
-  const todays = await Promise.allSettled(COMPS.map(c => scoreboard(c.slug, todayStr)));
-  const today = [];
-  todays.forEach((r, i) => { if (r.status === "fulfilled") r.value.filter(isMine).forEach(e => { evIndex.set(e.id, e); today.push([e, COMPS[i].slug]); }); });
+  // Oben: heutige Spiele der Favoriten plus alles, was in den nächsten 48 Stunden angepfiffen wird (Wunsch vom 28.11.2026)
+  const todayStr = ymd(new Date()), soon = Date.now() + 48 * 3600000;
+  const days = [0, 1, 2].map(i => ymd(new Date(Date.now() + i * 86400000)));
+  const todays = await Promise.allSettled(COMPS.flatMap(c => days.map(d => scoreboard(c.slug, d).then(evs => evs.map(e => [e, c.slug])))));
+  const today = [], seen = new Set();
+  todays.forEach(r => { if (r.status === "fulfilled") r.value.forEach(([e, slug]) => {
+    if (!isMine(e) || seen.has(e.id)) return;
+    const st = statusInfo(e).state, isToday = ymd(new Date(e.date)) === todayStr;
+    if (!(isToday || (st !== "post" && new Date(e.date) <= soon))) return;
+    seen.add(e.id); evIndex.set(e.id, e); today.push([e, slug]);
+  }); });
   if (today.some(([e]) => statusInfo(e).live)) state.hasLive = true;
   today.sort((a, b) => (statusInfo(b[0]).live - statusInfo(a[0]).live) || (new Date(a[0].date) - new Date(b[0].date)));
   const crestOf = (t, cls = "") => { const u = t.logo || t.logos?.[0]?.href || (t.id ? `https://a.espncdn.com/i/teamlogos/soccer/500/${t.id}.png` : ""); return `<span class="crest ${cls}">${u ? `<img loading="lazy" src="${esc(u)}" alt="" onerror="this.style.visibility='hidden'">` : ""}</span>`; };
   let html = "";
   // 1. Heute: Spiele der Favoriten als breite Kacheln
   if (today.length) {
-    html += `<section class="comp"><h2><span>Heute</span><span>${today.some(([e]) => statusInfo(e).live) ? "Live" : ""}</span></h2>`;
+    const allToday = today.every(([e]) => ymd(new Date(e.date)) === todayStr);
+    html += `<section class="comp"><h2><span>${allToday ? "Heute" : "Heute und nächste 48 Stunden"}</span><span>${today.some(([e]) => statusInfo(e).live) ? "Live" : ""}</span></h2>`;
     for (const [e, slug] of today) {
       const c = e.competitions[0].competitors, h = c.find(x => x.homeAway === "home") || c[0], a = c.find(x => x.homeAway === "away") || c[1];
       const st = statusInfo(e), hide = st.state !== "pre" && state.spoiler && !state.revealed.has(e.id);
@@ -1021,7 +1030,7 @@ async function viewTeams() {
         }
         return by.size ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}</div>` : "";
       };
-      html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><div class="meta">${esc((COMP_BY[slug] || {}).name || "")} · ${esc(st.state === "pre" ? "Anpfiff " + hm(e.date) + " Uhr" : st.label)}</div>
+      html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><div class="meta">${esc((COMP_BY[slug] || {}).name || "")} · ${esc(st.state === "pre" ? (ymd(new Date(e.date)) === todayStr ? "Heute" : ymd(new Date(e.date)) === days[1] ? "Morgen" : wd(e.date)) + ", Anpfiff " + hm(e.date) + " Uhr" : st.label)}</div>
         <div class="big"><div>${crestOf(h.team)}<div class="tn">${esc(deName(h.team))}</div>${scorers(h.team.id)}</div><div class="sc2">${mid}</div><div>${crestOf(a.team)}<div class="tn">${esc(deName(a.team))}</div>${scorers(a.team.id)}</div></div>
         ${st.state === "post" ? `<div class="vids" data-vids="${esc(e.id)}" style="margin:8px 0 0"></div>` : tvHTML(e.id).replace('class="vids"', 'class="vids" style="margin:8px 0 0"')}</div>`;
     }
@@ -2345,13 +2354,17 @@ function schedule() {
 let lastShown = Date.now();
 const resume = () => {
   if (document.hidden) return;
-  if (Date.now() - lastShown > 60000) cache.clear();
+  const away = Date.now() - lastShown;
+  if (away > 60000) cache.clear();
+  // Nach mehr als 5 Minuten im Hintergrund: alle offenen Ansichten schließen und zur Startseite
+  if (away > 5 * 60000) { lastShown = Date.now(); goView("teams"); return; }
   lastShown = Date.now();
   render();
   const o = topOverlay();
   if (o?.id === "detail") renderDetail(true); else if (o?.id === "teamview") renderTeam();
 };
-document.addEventListener("visibilitychange", () => { if (document.hidden) lastShown = Date.now(); else resume(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { lastShown = Date.now(); store.set("sr_hidden", lastShown); } else resume(); });
+window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 window.addEventListener("pageshow", e => { if (e.persisted) { cache.clear(); resume(); } });
 
 /* ================= Nach unten ziehen zum Aktualisieren (ueberall) ================= */
