@@ -345,6 +345,13 @@ nav button{font-size:14px;font-weight:500;letter-spacing:0;line-height:1.15;colo
 nav button[data-view="teams"]{background:#1ba1e2}nav button[data-view="games"]{background:#8cbf26}
 nav button[data-view="tables"]{background:#e51400}nav button[data-view="comps"]{background:#f09609}
 nav button.active{opacity:1;color:#fff;font-weight:600}
+/* Bessere Sichtbarkeit (Wunsch vom 06.12.2026): Menükacheln voll deckend, die aktive bekommt einen weißen Balken unten */
+nav button{opacity:1;font-weight:600}
+nav button.active{box-shadow:inset 0 -5px 0 #fff}
+/* Kachel oben in der Farbe des eigenen Teams, Schrift und Knöpfe übernehmen die Kachelfarbe */
+.tile.today .sc{color:inherit;opacity:.85}
+.tile.today .sc span{color:inherit}
+.tile.today .vid{background:rgba(0,0,0,.25);color:inherit}
 /* Auswahlleisten als Kacheln */
 .seg{gap:6px;margin:4px 0 8px}
 .seg button{flex:none;background:#1c1c1c;color:#bdbdbd;font-size:15px;font-weight:400;letter-spacing:0;padding:16px 12px 8px;min-width:96px;text-align:left}
@@ -1088,7 +1095,8 @@ function topHTML(today) {
     };
     const day = ymd(new Date(e.date)), comp = (COMP_BY[slug] || {}).name || lg?.name || lg?.abbreviation || "";
     const when = st.state === "pre" ? `${esc((day === todayStr ? "Heute" : day === tomorrow ? "Morgen" : wd(e.date)) + ", Anpfiff " + hm(e.date) + " Uhr")} · <span data-kick="${esc(e.date)}">${esc(countdown(e.date))}</span>` : esc(st.label);
-    html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><div class="meta">${esc(comp)} · ${when}</div>
+    const mine = MY_TEAMS.find(t => t.id === String(h.team.id) || t.id === String(a.team.id));
+    html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"${mine ? ` style="background:${mine.tile};color:${mine.fg}"` : ""}><div class="meta">${esc(comp)} · ${when}</div>
       <div class="big"><div>${crestOf(h.team)}<div class="tn">${esc(deName(h.team))}</div>${scorers(h.team.id)}</div><div class="sc2">${mid}</div><div>${crestOf(a.team)}<div class="tn">${esc(deName(a.team))}</div>${scorers(a.team.id)}</div></div>
       ${st.state === "post" ? `<div class="vids" data-vids="${esc(e.id)}" style="margin:8px 0 0"></div>` : tvHTML(e.id).replace('class="vids"', 'class="vids" style="margin:8px 0 0"')}</div>`;
   }
