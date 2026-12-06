@@ -78,6 +78,7 @@ td.r{color:var(--muted);width:28px}
 .seg button{flex:none;background:var(--card);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 12px;font-size:16px}
 .seg button.active{color:#06210f;background:var(--accent);border-color:var(--accent);font-weight:600}
 .status{font-size:14px;color:var(--muted);text-align:center;margin-top:16px}
+.snapnote{font-size:14px;color:var(--muted);text-align:center;padding:6px 0}
 .err{background:#3a1d1d;border:1px solid #5b2a2a;color:#fecaca;border-radius:10px;padding:10px;margin-bottom:12px;font-size:16px}
 .load{color:var(--muted);text-align:center;padding:24px}
 .crow{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);padding:14px 12px;font-size:18px;text-align:left;font-family:inherit}
@@ -499,14 +500,28 @@ const berlin = (iso, opts) => new Date(iso).toLocaleString("de-DE", { timeZone: 
 const ymd = d => { const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year:"numeric", month:"2-digit", day:"2-digit" }).format(d); return p.replace(/-/g, ""); };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const cache = new Map();
+// Daten mit mindestens 10 Minuten Gültigkeit überstehen auch einen Neustart der App (Wunsch vom 06.12.2026, nur kleine Antworten)
+const PC = "sr_c_", inflight = new Map();
+function pcGet(url) { try { const r = localStorage.getItem(PC + url); return r ? JSON.parse(r) : null; } catch { return null; } }
+function pcSet(url, o) { try { const x = JSON.stringify(o); if (x.length < 300000) localStorage.setItem(PC + url, x); } catch { pcClear(); } }
+function pcClear(maxAge) { try { Object.keys(localStorage).filter(k => k.startsWith(PC)).forEach(k => { if (maxAge) { const o = pcGet(k.slice(PC.length)); if (o && Date.now() - o.t < maxAge) return; } localStorage.removeItem(k); }); } catch {} }
+pcClear(24 * 3600000);
 async function getJSON(url, ttlMs) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.t < ttlMs) return hit.v;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  const v = await r.json();
-  cache.set(url, { t: Date.now(), v });
-  return v;
+  const keep = ttlMs >= 10 * 60000;
+  if (keep) { const o = pcGet(url); if (o && Date.now() - o.t < ttlMs) { cache.set(url, o); return o.v; } }
+  // Läuft derselbe Abruf schon, wird er mitbenutzt statt doppelt geladen
+  if (inflight.has(url)) return inflight.get(url);
+  const pr = (async () => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const o = { t: Date.now(), v: await r.json() };
+    cache.set(url, o); if (keep) pcSet(url, o);
+    return o.v;
+  })().finally(() => inflight.delete(url));
+  inflight.set(url, pr);
+  return pr;
 }
 
 /* ================= Zustand ================= */
@@ -722,9 +737,9 @@ document.addEventListener("click", e => {
   const gv = e.target.closest("[data-goview]");
   if (gv) { goView(gv.dataset.goview); return; }
   if (e.target.closest("[data-spoilertile]")) { $("#spoilerBtn").click(); return; }
-  const tm = e.target.closest("[data-team]");
-  if (tm) { e.preventDefault(); openTeam(tm.dataset.team); return; }
-  const pl = e.target.closest("[data-player]");
+  const tm = e.target.closest("[data-team]"), pl0 = e.target.closest("[data-player]");
+  if (tm && !(pl0 && tm.contains(pl0))) { e.preventDefault(); openTeam(tm.dataset.team); return; }
+  const pl = pl0;
   if (pl) { e.preventDefault(); openPlayer(pl.dataset.player, pl.dataset.pname || ""); return; }
   if (e.target.closest("[data-closeplayer]")) { closePlayer(false); return; }
   if (e.target.closest("[data-closeteam]")) { closeTeam(false); return; }
@@ -980,12 +995,14 @@ async function favoritesNext() {
 async function teamEventsPlus(id, evs) {
   const now = Date.now(), map = new Map(evs.map(e => [e.id, e]));
   const slugs = [...new Set(evs.filter(e => Math.abs(now - new Date(e.date)) < 150 * 864e5).map(e => e.league?.slug).filter(sl => sl && sl !== "club.friendly"))].slice(0, 3);
-  const d = new Date(), months = [-1, 0, 1].map(n => { const x = new Date(d.getFullYear(), d.getMonth() + n, 1); return x.getFullYear() + String(x.getMonth() + 1).padStart(2, "0"); });
-  const res = await Promise.allSettled(slugs.flatMap(sl => months.map((m, i) => getJSON(`${ESPN}${sl}/scoreboard?dates=${m}&limit=500`, i === 1 ? 45000 : 30 * 60000).then(j => [sl, j]))));
+  // Vormonat nur in den ersten 10 Tagen eines Monats; die Monatslisten sind groß (rund 0,5 MB), darum 30 Minuten merken.
+  // Der aktuelle Stand kommt ohnehin aus dem Teamspielplan, die Monatslisten ergänzen nur fehlende Spiele.
+  const d = new Date(), months = (d.getDate() <= 10 ? [-1, 0, 1] : [0, 1]).map(n => { const x = new Date(d.getFullYear(), d.getMonth() + n, 1); return x.getFullYear() + String(x.getMonth() + 1).padStart(2, "0"); });
+  const res = await Promise.allSettled(slugs.flatMap(sl => months.map(m => getJSON(`${ESPN}${sl}/scoreboard?dates=${m}&limit=500`, 30 * 60000).then(j => [sl, j]))));
   for (const r of res) {
     if (r.status !== "fulfilled") continue;
     const [sl, j] = r.value;
-    for (const e of j.events || []) if ((e.competitions?.[0]?.competitors || []).some(c => String(c.team?.id || c.id) === String(id))) map.set(e.id, { ...e, league: e.league || { slug: sl } });
+    for (const e of j.events || []) if (!map.has(e.id) && (e.competitions?.[0]?.competitors || []).some(c => String(c.team?.id || c.id) === String(id))) map.set(e.id, { ...e, league: e.league || { slug: sl } });
   }
   return [...map.values()];
 }
@@ -993,87 +1010,140 @@ async function teamEventsPlus(id, evs) {
 /* ================= Ansicht: Start (Kacheln) ================= */
 const wd = iso => berlin(iso, { weekday: "long" });
 const hm = iso => berlin(iso, { hour: "2-digit", minute: "2-digit" });
-async function viewTeams() {
-  // Oben: heutige Spiele der Favoriten plus alles, was in den nächsten 48 Stunden angepfiffen wird (Wunsch vom 28.11.2026)
-  const todayStr = ymd(new Date()), soon = Date.now() + 48 * 3600000;
-  const days = [0, 1, 2].map(i => ymd(new Date(Date.now() + i * 86400000)));
-  const todays = await Promise.allSettled(COMPS.flatMap(c => days.map(d => scoreboard(c.slug, d).then(evs => evs.map(e => [e, c.slug])))));
-  const today = [], seen = new Set();
-  todays.forEach(r => { if (r.status === "fulfilled") r.value.forEach(([e, slug]) => {
-    if (!isMine(e) || seen.has(e.id)) return;
-    const st = statusInfo(e).state, isToday = ymd(new Date(e.date)) === todayStr;
-    if (!(isToday || (st !== "post" && new Date(e.date) <= soon))) return;
-    seen.add(e.id); evIndex.set(e.id, e); today.push([e, slug]);
-  }); });
-  if (today.some(([e]) => statusInfo(e).live)) state.hasLive = true;
-  today.sort((a, b) => (statusInfo(b[0]).live - statusInfo(a[0]).live) || (new Date(a[0].date) - new Date(b[0].date)));
-  const crestOf = (t, cls = "") => { const u = t.logo || t.logos?.[0]?.href || (t.id ? `https://a.espncdn.com/i/teamlogos/soccer/500/${t.id}.png` : ""); return `<span class="crest ${cls}">${u ? `<img loading="lazy" src="${esc(u)}" alt="" onerror="this.style.visibility='hidden'">` : ""}</span>`; };
-  let html = "";
-  // 1. Heute: Spiele der Favoriten als breite Kacheln
-  if (today.length) {
-    const allToday = today.every(([e]) => ymd(new Date(e.date)) === todayStr);
-    html += `<section class="comp"><h2><span>${allToday ? "Heute" : "Heute und nächste 48 Stunden"}</span><span>${today.some(([e]) => statusInfo(e).live) ? "Live" : ""}</span></h2>`;
-    for (const [e, slug] of today) {
-      const c = e.competitions[0].competitors, h = c.find(x => x.homeAway === "home") || c[0], a = c.find(x => x.homeAway === "away") || c[1];
-      const st = statusInfo(e), hide = st.state !== "pre" && state.spoiler && !state.revealed.has(e.id);
-      const mid = st.state === "pre" ? esc(hm(e.date)) : hide ? `<button class="reveal" data-reveal="${esc(e.id)}">Ergebnis</button>` : `${esc(scoreOf(h))} : ${esc(scoreOf(a))}`;
-      // Torschuetzen aus dem Scoreboard (kurze Namen, Eigentore beim beguenstigten Team)
-      const scorers = tid => {
-        if (st.state === "pre" || hide) return "";
-        const by = new Map();
-        for (const k of e.competitions[0].details || []) {
-          if (!k.scoringPlay || String(k.team?.id) !== String(tid)) continue;
-          const a = k.athletesInvolved?.[0], n = a?.shortName || a?.displayName || "Tor";
-          const tag = k.ownGoal ? " (ET)" : k.penaltyKick ? " (Elfm.)" : "";
-          if (!by.has(n)) by.set(n, []);
-          by.get(n).push((k.clock?.displayValue || "") + tag);
-        }
-        return by.size ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}</div>` : "";
-      };
-      html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><div class="meta">${esc((COMP_BY[slug] || {}).name || "")} · ${esc(st.state === "pre" ? (ymd(new Date(e.date)) === todayStr ? "Heute" : ymd(new Date(e.date)) === days[1] ? "Morgen" : wd(e.date)) + ", Anpfiff " + hm(e.date) + " Uhr" : st.label)}</div>
-        <div class="big"><div>${crestOf(h.team)}<div class="tn">${esc(deName(h.team))}</div>${scorers(h.team.id)}</div><div class="sc2">${mid}</div><div>${crestOf(a.team)}<div class="tn">${esc(deName(a.team))}</div>${scorers(a.team.id)}</div></div>
-        ${st.state === "post" ? `<div class="vids" data-vids="${esc(e.id)}" style="margin:8px 0 0"></div>` : tvHTML(e.id).replace('class="vids"', 'class="vids" style="margin:8px 0 0"')}</div>`;
-    }
-    html += `</section>`;
+// Start (Umbau vom 06.12.2026 für mehr Tempo): Alles hängt an den Terminen der 4 Teams. Daraus kommen die Kacheln je Team
+// und die Spiele oben (heute und nächste 48 Stunden). Nur für diese wenigen Spiele wird der aktuelle Tagesstand nachgeladen.
+const crestOf = (t, cls = "") => { const u = t.logo || t.logos?.[0]?.href || (t.id ? `https://a.espncdn.com/i/teamlogos/soccer/500/${t.id}.png` : ""); return `<span class="crest ${cls}">${u ? `<img loading="lazy" src="${esc(u)}" alt="" onerror="this.style.visibility='hidden'">` : ""}</span>`; };
+async function teamData(t) {
+  const [res, fix] = await Promise.allSettled([
+    getJSON(`${ESPN}all/teams/${t.id}/schedule`, 5 * 60000),
+    getJSON(`${ESPN}all/teams/${t.id}/schedule?fixture=true`, 30 * 60000)
+  ]);
+  const ok = x => x.status === "fulfilled" ? (x.value.events || []) : [];
+  const info = (res.status === "fulfilled" ? res.value.team : null) || { id: t.id };
+  const all = await teamEventsPlus(t.id, [...ok(fix), ...ok(res)]);
+  return { t, info, all, err: res.status !== "fulfilled" };
+}
+// Countdown bis zum Anpfiff (Wunsch vom 06.12.2026), läuft alle 30 Sekunden mit
+function countdown(iso) {
+  const ms = new Date(iso) - Date.now();
+  if (ms <= 0) return "gleich geht es los";
+  const mins = Math.ceil(ms / 60000), h = Math.floor(mins / 60), m = mins % 60, d = Math.floor(h / 24);
+  if (d >= 1) return `in ${d} ${d > 1 ? "Tagen" : "Tag"}${h % 24 ? " " + (h % 24) + " Std." : ""}`;
+  if (h >= 1) return `in ${h} Std. ${m} Min.`;
+  return `in ${m} Min.`;
+}
+const tickCountdowns = () => document.querySelectorAll("[data-kick]").forEach(x => x.textContent = countdown(x.dataset.kick));
+setInterval(tickCountdowns, 30000);
+async function topGames(datas) {
+  const todayStr = ymd(new Date()), now = Date.now(), soon = now + 48 * 3600000;
+  const cand = new Map();
+  for (const d of datas) for (const e of d.all) {
+    const t = new Date(e.date).getTime();
+    if (ymd(new Date(e.date)) === todayStr || (t > now - 4 * 3600000 && t <= soon)) cand.set(e.id, e);
   }
-  // 2. Je Favorit eine Kachel: letzte 3 und naechste 3 Spiele
-  const todayIds = new Set(today.map(([e]) => e.id));
-  const blocks = await Promise.all(MY_TEAMS.map(async t => {
-    const [res, fix] = await Promise.allSettled([
-      getJSON(`${ESPN}all/teams/${t.id}/schedule`, 5 * 60000),
-      getJSON(`${ESPN}all/teams/${t.id}/schedule?fixture=true`, 30 * 60000)
-    ]);
-    const ok = x => x.status === "fulfilled" ? (x.value.events || []) : [];
-    const info = (res.status === "fulfilled" ? res.value.team : null) || { id: t.id };
-    const all = await teamEventsPlus(t.id, [...ok(res), ...ok(fix)]);
-    const past = all.filter(e => e.league?.slug !== "club.friendly" && statusInfo(e).state === "post" && !todayIds.has(e.id)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
-    const next = all.filter(e => statusInfo(e).state === "pre" && !todayIds.has(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 3);
-    [...past, ...next].forEach(e => evIndex.set(e.id, e));
-    const row = (e, isPast) => {
-      const c = e.competitions[0].competitors, me = c.find(x => x.team.id === t.id) || c[0], op = c.find(x => x !== me) || c[1];
-      const home = me.homeAway === "home", slug = e.league?.slug;
-      const when = `${esc(wd(e.date))}<small>${esc(berlin(e.date, { day: "2-digit", month: "2-digit" }))}</small>`;
-      if (!isPast) {
-        const where = home ? "gegen" : (t.id === "481" || t.id === "480" ? "in" : "bei");
-        return `<div class="trow match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><span class="when">${when}</span>${crestOf(op.team, "s")}<span class="op"><small>${where}</small> ${esc(deName(op.team))}</span><span class="res">${esc(hm(e.date))}</span></div>`;
+  // Aktuellen Stand (Ergebnis, live, Torschützen) nur für diese Spiele vom Tages-Spielplan holen
+  const pairs = new Map();
+  for (const e of cand.values()) { const sl = e.league?.slug; if (sl) pairs.set(sl + "|" + ymd(new Date(e.date)), [sl, ymd(new Date(e.date))]); }
+  const boards = await Promise.allSettled([...pairs.values()].map(([sl, day]) => scoreboard(sl, day).then(evs => evs.map(e => [e, sl]))));
+  const fresh = new Map();
+  boards.forEach(r => { if (r.status === "fulfilled") r.value.forEach(([e, sl]) => fresh.set(e.id, [e, sl])); });
+  const out = [];
+  for (const e of cand.values()) {
+    const [f, sl] = fresh.get(e.id) || [e, e.league?.slug];
+    const st = statusInfo(f).state, t = new Date(f.date).getTime();
+    if (ymd(new Date(f.date)) === todayStr || (st !== "post" && t <= soon)) { evIndex.set(f.id, f); out.push([f, sl, e.league]); }
+  }
+  if (out.some(([e]) => statusInfo(e).live)) state.hasLive = true;
+  out.sort((a, b) => (statusInfo(b[0]).live - statusInfo(a[0]).live) || (new Date(a[0].date) - new Date(b[0].date)));
+  return out;
+}
+function topHTML(today) {
+  if (!today.length) return "";
+  const todayStr = ymd(new Date()), tomorrow = ymd(new Date(Date.now() + 86400000));
+  const allToday = today.every(([e]) => ymd(new Date(e.date)) === todayStr);
+  let html = `<section class="comp"><h2><span>${allToday ? "Heute" : "Heute und nächste 48 Stunden"}</span><span>${today.some(([e]) => statusInfo(e).live) ? "Live" : ""}</span></h2>`;
+  for (const [e, slug, lg] of today) {
+    const c = e.competitions[0].competitors, h = c.find(x => x.homeAway === "home") || c[0], a = c.find(x => x.homeAway === "away") || c[1];
+    const st = statusInfo(e), hide = st.state !== "pre" && state.spoiler && !state.revealed.has(e.id);
+    const mid = st.state === "pre" ? esc(hm(e.date)) : hide ? `<button class="reveal" data-reveal="${esc(e.id)}">Ergebnis</button>` : `${esc(scoreOf(h))} : ${esc(scoreOf(a))}`;
+    // Torschuetzen aus dem Spielplan (kurze Namen, Eigentore beim beguenstigten Team)
+    const scorers = tid => {
+      if (st.state === "pre" || hide) return "";
+      const by = new Map();
+      for (const k of e.competitions[0].details || []) {
+        if (!k.scoringPlay || String(k.team?.id) !== String(tid)) continue;
+        const p = k.athletesInvolved?.[0], n = p?.shortName || p?.displayName || "Tor";
+        const tag = k.ownGoal ? " (ET)" : k.penaltyKick ? " (Elfm.)" : "";
+        if (!by.has(n)) by.set(n, []);
+        by.get(n).push((k.clock?.displayValue || "") + tag);
       }
-      // Vergangenes Spiel: wie eine Anzeigetafel, Heimteam oben, Sieger fett, dazu S/U/N aus Sicht des eigenen Teams
-      const h = c.find(x => x.homeAway === "home") || c[0], a = c.find(x => x.homeAway === "away") || c[1];
-      const hide = state.spoiler && !state.revealed.has(e.id);
-      const g1 = parseInt(scoreOf(me), 10), g2 = parseInt(scoreOf(op), 10);
-      const out = me.winner ? "w" : op.winner ? "l" : g1 > g2 ? "w" : g1 < g2 ? "l" : "d";
-      const hw = !hide && (h.winner || (!a.winner && +scoreOf(h) > +scoreOf(a))), aw = !hide && (a.winner || (!h.winner && +scoreOf(a) > +scoreOf(h)));
-      const line = (x, win) => `<div class="pl2${win ? " win" : ""}${x === me ? " me" : ""}">${crestOf(x.team, "s")}<span>${esc(deName(x.team))}</span><b>${hide ? "" : esc(scoreOf(x))}</b></div>`;
-      const badge = hide ? `<button class="reveal" data-reveal="${esc(e.id)}">Ergebnis</button>` : `<b class="rb ${out}">${out === "w" ? "S" : out === "l" ? "N" : "U"}</b>`;
-      return `<div class="trow past match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><span class="when">${when}</span><div class="pair">${line(h, hw)}${line(a, aw)}</div><span class="res">${badge}</span>
-        <div class="vids" data-vids="${esc(e.id)}"></div></div>`;
+      return by.size ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}</div>` : "";
     };
-    const err = res.status !== "fulfilled" ? `<div class="lbl">Ergebnisse gerade nicht erreichbar</div>` : "";
-    return `<div class="tile" style="background:${t.tile};color:${t.fg}"><div class="th" data-team="${esc(t.id)}">${crestOf({ ...info, id: t.id })}<b>${esc(t.name)}</b></div>${err}
-      <div class="lbl">Zuletzt</div>${past.map(e => row(e, true)).join("") || `<div class="trow"><span class="when">Keine Spiele</span></div>`}
-      <div class="lbl">Als Nächstes</div>${next.map(e => row(e, false)).join("") || `<div class="trow"><span class="when">Keine Termine</span></div>`}</div>`;
-  }));
-  return html + `<section class="comp"><h2><span>Meine Teams</span><span></span></h2>${blocks.join("")}</section><div id="lastround"><div class="load">Lade letzten Spieltag …</div></div>`;
+    const day = ymd(new Date(e.date)), comp = (COMP_BY[slug] || {}).name || lg?.name || lg?.abbreviation || "";
+    const when = st.state === "pre" ? `${esc((day === todayStr ? "Heute" : day === tomorrow ? "Morgen" : wd(e.date)) + ", Anpfiff " + hm(e.date) + " Uhr")} · <span data-kick="${esc(e.date)}">${esc(countdown(e.date))}</span>` : esc(st.label);
+    html += `<div class="tile today match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><div class="meta">${esc(comp)} · ${when}</div>
+      <div class="big"><div>${crestOf(h.team)}<div class="tn">${esc(deName(h.team))}</div>${scorers(h.team.id)}</div><div class="sc2">${mid}</div><div>${crestOf(a.team)}<div class="tn">${esc(deName(a.team))}</div>${scorers(a.team.id)}</div></div>
+      ${st.state === "post" ? `<div class="vids" data-vids="${esc(e.id)}" style="margin:8px 0 0"></div>` : tvHTML(e.id).replace('class="vids"', 'class="vids" style="margin:8px 0 0"')}</div>`;
+  }
+  return html + `</section>`;
+}
+// Je Favorit eine Kachel: letzte 3 und naechste 3 Spiele (ohne die Spiele, die oben schon stehen)
+function teamTileHTML({ t, info, all, err }, topIds) {
+  const past = all.filter(e => e.league?.slug !== "club.friendly" && statusInfo(e).state === "post" && !topIds.has(e.id)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
+  const next = all.filter(e => statusInfo(e).state === "pre" && !topIds.has(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 3);
+  [...past, ...next].forEach(e => evIndex.set(e.id, e));
+  const row = (e, isPast) => {
+    const c = e.competitions[0].competitors, me = c.find(x => x.team.id === t.id) || c[0], op = c.find(x => x !== me) || c[1];
+    const home = me.homeAway === "home", slug = e.league?.slug;
+    const when = `${esc(wd(e.date))}<small>${esc(berlin(e.date, { day: "2-digit", month: "2-digit" }))}</small>`;
+    if (!isPast) {
+      const where = home ? "gegen" : (t.id === "481" || t.id === "480" ? "in" : "bei");
+      return `<div class="trow match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><span class="when">${when}</span>${crestOf(op.team, "s")}<span class="op"><small>${where}</small> ${esc(deName(op.team))}</span><span class="res">${esc(hm(e.date))}</span></div>`;
+    }
+    // Vergangenes Spiel: wie eine Anzeigetafel, Heimteam oben, Sieger fett, dazu S/U/N aus Sicht des eigenen Teams
+    const h = c.find(x => x.homeAway === "home") || c[0], a = c.find(x => x.homeAway === "away") || c[1];
+    const hide = state.spoiler && !state.revealed.has(e.id);
+    const g1 = parseInt(scoreOf(me), 10), g2 = parseInt(scoreOf(op), 10);
+    const out = me.winner ? "w" : op.winner ? "l" : g1 > g2 ? "w" : g1 < g2 ? "l" : "d";
+    const hw = !hide && (h.winner || (!a.winner && +scoreOf(h) > +scoreOf(a))), aw = !hide && (a.winner || (!h.winner && +scoreOf(a) > +scoreOf(h)));
+    const line = (x, win) => `<div class="pl2${win ? " win" : ""}${x === me ? " me" : ""}">${crestOf(x.team, "s")}<span>${esc(deName(x.team))}</span><b>${hide ? "" : esc(scoreOf(x))}</b></div>`;
+    const badge = hide ? `<button class="reveal" data-reveal="${esc(e.id)}">Ergebnis</button>` : `<b class="rb ${out}">${out === "w" ? "S" : out === "l" ? "N" : "U"}</b>`;
+    return `<div class="trow past match" data-ev="${esc(e.id)}" data-slug="${esc(slug)}"><span class="when">${when}</span><div class="pair">${line(h, hw)}${line(a, aw)}</div><span class="res">${badge}</span>
+      <div class="vids" data-vids="${esc(e.id)}"></div></div>`;
+  };
+  const errLine = err ? `<div class="lbl">Ergebnisse gerade nicht erreichbar</div>` : "";
+  return `<div class="tile" data-tslot="${esc(t.id)}" style="background:${t.tile};color:${t.fg}"><div class="th" data-team="${esc(t.id)}">${crestOf({ ...info, id: t.id })}<b>${esc(t.name)}</b></div>${errLine}
+    <div class="lbl">Zuletzt</div>${past.map(e => row(e, true)).join("") || `<div class="trow"><span class="when">Keine Spiele</span></div>`}
+    <div class="lbl">Als Nächstes</div>${next.map(e => row(e, false)).join("") || `<div class="trow"><span class="when">Keine Termine</span></div>`}</div>`;
+}
+async function viewTeams() {
+  const datasP = MY_TEAMS.map(t => teamData(t).catch(() => ({ t, info: { id: t.id }, all: [], err: true })));
+  const tail = `<div id="lastround"><div class="load">Lade letzten Spieltag …</div></div>`;
+  // Steht schon eine Startseite da (Sofortbild oder letzter Stand), wird sie am Stück ersetzt, sonst baut sie sich Kachel für Kachel auf
+  if ($("#app .tile")) {
+    const datas = await Promise.all(datasP), top = await topGames(datas), ids = new Set(top.map(([e]) => e.id));
+    return topHTML(top) + `<section class="comp"><h2><span>Meine Teams</span><span></span></h2>${datas.map(d => teamTileHTML(d, ids)).join("")}</section>` + tail;
+  }
+  state.after = token => {
+    const live = () => token === renderToken;
+    datasP.forEach(p => p.then(d => { const el = live() && $(`#app [data-tslot="${d.t.id}"]`); if (el) { el.outerHTML = teamTileHTML(d, new Set()); fillVideos($(`#app [data-tslot="${d.t.id}"]`)); } }));
+    Promise.all(datasP).then(async datas => {
+      const top = await topGames(datas), ids = new Set(top.map(([e]) => e.id));
+      if (!live()) return;
+      const slot = $("#topslot"); if (slot) { slot.innerHTML = topHTML(top); fillVideos(slot); }
+      if (ids.size) datas.forEach(d => { const el = $(`#app [data-tslot="${d.t.id}"]`); if (el) { el.outerHTML = teamTileHTML(d, ids); fillVideos($(`#app [data-tslot="${d.t.id}"]`)); } });
+      if (state.hasLive) schedule();
+      saveSnap();
+    });
+  };
+  return `<div id="topslot"></div><section class="comp"><h2><span>Meine Teams</span><span></span></h2>${MY_TEAMS.map(t => `<div class="tile skel" data-tslot="${esc(t.id)}" style="background:${t.tile};color:${t.fg}"><div class="th" data-team="${esc(t.id)}">${crestOf({ id: t.id })}<b>${esc(t.name)}</b></div><div class="lbl">Lade …</div></div>`).join("")}</section>` + tail;
+}
+// Sofortbild: die zuletzt fertige Startseite merken, beim nächsten Öffnen sofort zeigen und im Hintergrund erneuern (nicht bei Spoiler-Schutz)
+function saveSnap() {
+  if (state.view !== "teams" || state.spoiler) return;
+  const app = $("#app");
+  if (!app.querySelector(".tile") || app.querySelector(".tile.skel")) return;
+  store.set("sr_snap", { t: Date.now(), h: app.innerHTML });
 }
 // Start: "Letzter Spieltag" je Liga und Europapokal (Wunsch vom 22.11.2026). Je Wettbewerb eine Kopfzeile zum Aufklappen,
 // Spiele der eigenen Teams stehen immer sichtbar darunter. Nationale Pokale und Testspiele bleiben aussen vor.
@@ -1088,7 +1158,8 @@ async function lastRoundOf(c) {
     const evs = (await tsdbRound(c, ctx.season, ctx.lastRound)).map(tsdbEv).filter(played);
     return evs.length ? { c, evs, round: ctx.lastRound } : null;
   }
-  const rounds = await compRounds(c.slug);
+  // Für den letzten Spieltag reichen bei Ligen Vormonat und aktueller Monat (spart 3 große Abrufe je Liga)
+  const rounds = await compRounds(c.slug, !c.intl);
   for (let i = rounds.length - 1; i >= 0; i--) {
     const evs = rounds[i].filter(played);
     if (evs.length) return { c, evs };
@@ -1119,6 +1190,7 @@ async function fillLastRound() {
   });
   el.innerHTML = blocks.length ? `<section class="comp"><h2><span>Letzter Spieltag</span><span></span></h2>${blocks.join("")}</section>` : "";
   fillVideos(el);
+  saveSnap();
 }
 async function viewTeamsOld() {
   const todayStr = ymd(new Date());
@@ -1272,11 +1344,11 @@ async function tableGames(body, slug, groupIds, ids, curId) {
     (next.length ? `<section class="comp"><h2><span>Nächste Spiele</span><span></span></h2>${next.map(e => matchHTML(e, slug, { withDate: true })).join("")}</section>` : "");
 }
 // Spiele der letzten und naechsten zwei Monate laden und nach Spieltagen (zusammenhaengende Tage) gruppieren
-async function compRounds(slug) {
-  const now = new Date();
-  const months = [-2, -1, 0, 1, 2].map(n => { const d = new Date(now.getFullYear(), now.getMonth() + n, 1); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0"); });
-  const res = await Promise.allSettled(months.map((m, i) => getJSON(`${ESPN}${slug}/scoreboard?dates=${m}&limit=500`, i === 2 ? 45000 : 30 * 60000)));
-  if (res[2].status !== "fulfilled") throw res[2].reason;
+async function compRounds(slug, lite) {
+  const now = new Date(), cur = lite ? 1 : 2;
+  const months = (lite ? [-1, 0] : [-2, -1, 0, 1, 2]).map(n => { const d = new Date(now.getFullYear(), now.getMonth() + n, 1); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0"); });
+  const res = await Promise.allSettled(months.map((m, i) => getJSON(`${ESPN}${slug}/scoreboard?dates=${m}&limit=500`, i === cur ? (lite ? 3 * 60000 : 45000) : 30 * 60000)));
+  if (res[cur].status !== "fulfilled") throw res[cur].reason;
   const evs = new Map();
   res.forEach(r => { if (r.status === "fulfilled") (r.value.events || []).forEach(e => evs.set(e.id, e)); });
   const list = [...evs.values()].sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -1742,7 +1814,7 @@ async function renderDetail(force) {
   // Torschuetzen unter dem jeweiligen Team (ESPN ordnet Eigentore dem beguenstigten Team zu), mehrere Tore eines Spielers in einer Zeile
   const scorers = teamId => {
     if (hide || st.state === "pre") return "";
-    const by = new Map();
+    const by = new Map(), pid = new Map();
     for (const k of s.keyEvents || []) {
       if (!k.scoringPlay || String(k.team?.id) !== String(teamId)) continue;
       const tt = (k.type?.type || "") + " " + (k.type?.text || "");
@@ -1750,13 +1822,16 @@ async function renderDetail(force) {
       const tag = /own/i.test(tt) ? " (ET)" : /penalty/i.test(tt) ? " (Elfm.)" : "";
       if (!by.has(name)) by.set(name, []);
       by.get(name).push((k.clock?.displayValue || "") + tag);
+      if (k.participants?.[0]?.athlete?.id) pid.set(name, k.participants[0].athlete.id);
     }
+    const pAttr = (n, id) => id ? ` data-player="${esc(id)}" data-pname="${esc(n)}"` : "";
     // Rote Karten (auch Gelb-Rot) unter den Torschützen, mit Spieler und Minute (Wunsch vom 05.12.2026)
     const reds = (s.keyEvents || []).filter(k => String(k.team?.id) === String(teamId) && /red.?card/i.test((k.type?.type || "") + " " + (k.type?.text || ""))).map(k => {
       const tt = (k.type?.type || "") + " " + (k.type?.text || "");
-      return `<div>${/yellow.?red|second yellow/i.test(tt) ? "🟨🟥" : "🟥"} ${esc(k.participants?.[0]?.athlete?.displayName || "Rote Karte")} <span>${esc(k.clock?.displayValue || "")}</span></div>`;
+      const a = k.participants?.[0]?.athlete;
+      return `<div${pAttr(a?.displayName || "", a?.id)}>${/yellow.?red|second yellow/i.test(tt) ? "🟨🟥" : "🟥"} ${esc(a?.displayName || "Rote Karte")} <span>${esc(k.clock?.displayValue || "")}</span></div>`;
     });
-    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${reds.join("")}</div>` : "";
+    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div${pAttr(n, pid.get(n))}>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${reds.join("")}</div>` : "";
   };
   box.querySelector(".board").innerHTML = `
     <div data-team="${esc(home.team.id)}">${tlogo(home.team)}<div class="tn">${esc(deName(home.team))}</div>${scorers(home.team.id)}</div>
@@ -2333,8 +2408,12 @@ async function render(showLoading) {
   paintNav();
   const token = ++renderToken;
   const app = $("#app");
-  if (showLoading) app.innerHTML = `<div class="load">Lade Daten …</div>`;
-  state.hasLive = false;
+  if (showLoading) {
+    const snap = state.view === "teams" && !state.spoiler ? store.get("sr_snap", null) : null;
+    app.innerHTML = snap && Date.now() - snap.t < 24 * 3600000 ? `<div class="snapnote">Stand ${esc(berlin(snap.t, { hour: "2-digit", minute: "2-digit" }))} Uhr, wird aktualisiert …</div>` + snap.h : `<div class="load">Lade Daten …</div>`;
+    tickCountdowns();
+  }
+  state.hasLive = false; state.after = null;
   let html;
   try {
     html = state.view === "games" ? await viewGames() : state.view === "tables" ? await viewTables() : state.view === "comps" ? await viewComps() : await viewTeams();
@@ -2343,11 +2422,13 @@ async function render(showLoading) {
     html = `<div class="err">Daten konnten nicht geladen werden (${esc(e.message)}). Ich versuche es gleich erneut.</div>`;
   }
   if (token !== renderToken) return;
-  const y = window.scrollY;
+  const y = window.scrollY, oldLR = state.view === "teams" && $("#lastround .lrc") ? $("#lastround").innerHTML : null;
   app.innerHTML = html + `<div class="status">${lastUpdate ? "Stand: " + esc(berlin(lastUpdate, { hour:"2-digit", minute:"2-digit", second:"2-digit" })) : ""}${state.hasLive ? " · aktualisiert sich jede Minute" : ""}</div>`;
   if (!showLoading) window.scrollTo(0, y);
+  if (oldLR && $("#lastround")) $("#lastround").innerHTML = oldLR;
   fillVideos(app);
-  if (state.view === "teams") fillLastRound();
+  if (state.view === "teams") { saveSnap(); fillLastRound(); }
+  if (state.after) { const f = state.after; state.after = null; f(token); }
   schedule();
 }
 let timer = null;
@@ -2407,7 +2488,7 @@ window.addEventListener("pageshow", e => { if (e.persisted) { cache.clear(); res
     if (!on) return; on = false;
     if (pull < GO) { if (pull) hide(); pull = 0; return; }
     pull = 0; busy = true; show(GO); ind.classList.add("spin");
-    cache.clear();
+    cache.clear(); pcClear();
     const o = topOverlay(), before = lastUpdate;
     let ok = true;
     try {
