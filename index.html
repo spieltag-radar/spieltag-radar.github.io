@@ -1751,7 +1751,12 @@ async function renderDetail(force) {
       if (!by.has(name)) by.set(name, []);
       by.get(name).push((k.clock?.displayValue || "") + tag);
     }
-    return by.size ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}</div>` : "";
+    // Rote Karten (auch Gelb-Rot) unter den Torschützen, mit Spieler und Minute (Wunsch vom 05.12.2026)
+    const reds = (s.keyEvents || []).filter(k => String(k.team?.id) === String(teamId) && /red.?card/i.test((k.type?.type || "") + " " + (k.type?.text || ""))).map(k => {
+      const tt = (k.type?.type || "") + " " + (k.type?.text || "");
+      return `<div>${/yellow.?red|second yellow/i.test(tt) ? "🟨🟥" : "🟥"} ${esc(k.participants?.[0]?.athlete?.displayName || "Rote Karte")} <span>${esc(k.clock?.displayValue || "")}</span></div>`;
+    });
+    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${reds.join("")}</div>` : "";
   };
   box.querySelector(".board").innerHTML = `
     <div data-team="${esc(home.team.id)}">${tlogo(home.team)}<div class="tn">${esc(deName(home.team))}</div>${scorers(home.team.id)}</div>
