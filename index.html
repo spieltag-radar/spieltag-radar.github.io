@@ -370,9 +370,10 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 .ctile .cname{display:none}
 .ctile .clogo.white{filter:brightness(0) invert(1)}
 .ctile.nologo .cname{display:block}
-.qgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-.qgrid .ctile{height:auto;aspect-ratio:1;padding:6px;font-size:11px}
-.qgrid .ctile .clogo{width:100%;height:100%}
+/* Kacheln "Aktueller Spieltag": 7 pro Reihe, feste Höhe, nie breiter als der Bildschirm (Korrektur vom 19.12.2026) */
+.qgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.qgrid .ctile{min-width:0;height:50px;padding:5px;font-size:10px;overflow:hidden}
+.qgrid .ctile .clogo{width:100%;height:100%;max-width:40px;max-height:40px}
 /* Tabellen groesser */
 .tbl{font-size:18px}.tbl th{font-size:15px}.tbl th,.tbl td{padding:9px 3px}.tbl td.t{max-width:118px}.tbl td.t img{width:22px;height:22px}
 .lead{font-size:18px}.lead small{font-size:15px}.lead .v{font-size:21px}
