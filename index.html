@@ -120,6 +120,7 @@ body.noscroll{overflow:hidden}
 .board .sc{margin-top:8px;font-size:18px;line-height:1.4;color:#dcdcdc}
 .board .sc div+div{margin-top:4px}
 .board .sc span{color:#fff;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.board .sc .as{font-size:15px;color:#a8a8a8}.board .sc .as span{color:#cfcfcf;font-weight:500}
 .dtabs{display:flex;gap:2px}
 .dtabs button{flex:1;background:none;border:none;color:var(--muted);padding:10px 2px;font-size:16px;border-bottom:2px solid transparent}
 .dtabs button.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
@@ -369,6 +370,9 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 .ctile .cname{display:none}
 .ctile .clogo.white{filter:brightness(0) invert(1)}
 .ctile.nologo .cname{display:block}
+.qgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.qgrid .ctile{height:auto;aspect-ratio:1;padding:6px;font-size:11px}
+.qgrid .ctile .clogo{width:100%;height:100%}
 /* Tabellen groesser */
 .tbl{font-size:18px}.tbl th{font-size:15px}.tbl th,.tbl td{padding:9px 3px}.tbl td.t{max-width:118px}.tbl td.t img{width:22px;height:22px}
 .lead{font-size:18px}.lead small{font-size:15px}.lead .v{font-size:21px}
@@ -781,6 +785,8 @@ document.addEventListener("click", e => {
   if (ts) { state.tableSub = ts.dataset.tablesub; store.set("sr_tablesub", state.tableSub); render(); }
   const tc = e.target.closest("[data-tablecomp]");
   if (tc) { state.tableComp = tc.dataset.tablecomp; store.set("sr_table", state.tableComp); render(); }
+  const gl = e.target.closest("[data-golr]");
+  if (gl) { goView("comps"); state.compSel = gl.dataset.golr; store.set("sr_comp", state.compSel); state.compSub = "games"; store.set("sr_compsub", "games"); state.compRound = null; compPush(); render(true); return; }
   const cp = e.target.closest("[data-comp]");
   if (cp) { state.compSel = cp.dataset.comp; store.set("sr_comp", state.compSel); state.compSub = "games"; store.set("sr_compsub", "games"); state.compRound = null; compPush(); render(true); window.scrollTo(0, 0); slideIn($("#app"), 1); return; }
   if (e.target.closest("[data-compback]")) { compBack(); return; }
@@ -1137,7 +1143,7 @@ async function viewTeams() {
   // Steht schon eine Startseite da (Sofortbild oder letzter Stand), wird sie am Stück ersetzt, sonst baut sie sich Kachel für Kachel auf
   if ($("#app .tile")) {
     const datas = await Promise.all(datasP), top = await topGames(datas), ids = new Set(top.map(([e]) => e.id));
-    return topHTML(top) + `<section class="comp"><h2><span>Meine Teams</span><span></span></h2>${datas.map(d => teamTileHTML(d, ids)).join("")}</section>` + tail;
+    return quickHTML() + topHTML(top) + `<section class="comp"><h2><span>Meine Teams</span><span></span></h2>${datas.map(d => teamTileHTML(d, ids)).join("")}</section>` + tail;
   }
   state.after = token => {
     const live = () => token === renderToken;
@@ -1151,7 +1157,7 @@ async function viewTeams() {
       saveSnap();
     });
   };
-  return `<div id="topslot"></div><section class="comp"><h2><span>Meine Teams</span><span></span></h2>${MY_TEAMS.map(t => `<div class="tile skel" data-tslot="${esc(t.id)}" style="background:${t.tile};color:${t.fg}"><div class="th" data-team="${esc(t.id)}">${crestOf({ id: t.id })}<b>${esc(t.name)}</b></div><div class="lbl">Lade …</div></div>`).join("")}</section>` + tail;
+  return quickHTML() + `<div id="topslot"></div><section class="comp"><h2><span>Meine Teams</span><span></span></h2>${MY_TEAMS.map(t => `<div class="tile skel" data-tslot="${esc(t.id)}" style="background:${t.tile};color:${t.fg}"><div class="th" data-team="${esc(t.id)}">${crestOf({ id: t.id })}<b>${esc(t.name)}</b></div><div class="lbl">Lade …</div></div>`).join("")}</section>` + tail;
 }
 // Sofortbild: die zuletzt fertige Startseite merken, beim nächsten Öffnen sofort zeigen und im Hintergrund erneuern (nicht bei Spoiler-Schutz)
 function saveSnap() {
@@ -1317,6 +1323,19 @@ async function statsHTML(slug, sub) {
 }
 
 /* ================= Ansicht: Wettbewerbe ================= */
+// Logos der Wettbewerbe: ESPN liefert eine Variante fuer dunkle Hintergruende, die NB I kommt von TheSportsDB
+const LOGO_ID = { "uefa.champions": 2, "uefa.europa": 2310, "uefa.europa.conf": 20296, "uefa.nations": 2395, "uefa.euroq": 56, "uefa.euro": 74, "fifa.worldq.uefa": 67, "fifa.world": 4, "fifa.friendly": 53, "ger.1": 10, "eng.1": 23, "esp.1": 15, "ita.1": 12, "fra.1": 9, "ned.1": 11, "por.1": 14, "ger.dfb_pokal": 2061, "eng.fa": 40, "eng.league_cup": 41 };
+function compLogo(c) {
+  const u = c.slug === "hun.1" ? "https://r2.thesportsdb.com/images/media/league/badge/7o3q3t1616017529.png/small" : LOGO_ID[c.slug] ? `https://a.espncdn.com/i/leaguelogos/soccer/500-dark/${LOGO_ID[c.slug]}.png` : "";
+  // Faellt ein Logo aus, erscheint stattdessen der Name
+  return u ? `<img class="clogo${c.slug === "esp.1" ? " white" : ""}" src="${u}" alt="${esc(c.name)}" loading="lazy" onerror="this.parentNode.classList.add('nologo');this.remove()">` : "";
+}
+// Start: Schnellzugriff auf den aktuellen Spieltag aller Ligen (Wunsch vom 06.12.2026), Länderturniere nur solange sie laufen
+function quickHTML() {
+  const list = [...COMPS.filter(c => c.table && (!c.intl || store.get("sr_cur_" + c.slug, null)?.v)), ...EXTRA.filter(c => c.table)];
+  return `<section class="comp"><h2><span>Aktueller Spieltag</span><span></span></h2><div class="qgrid">${list.map(c => `<button class="ctile${compLogo(c) ? "" : " nologo"}" style="background:${COMP_COLOR[c.slug] || "#1ba1e2"}" data-golr="${esc(c.slug)}" aria-label="${esc(c.name)}">${compLogo(c)}<span class="cname">${esc(c.name)}</span></button>`).join("")}</div></section>`;
+}
+
 async function viewComps() {
   if (state.compSel && COMP_BY[state.compSel]) return compPage(state.compSel);
   const cur = await Promise.all(COMPS.map(c => c.intl && c.table ? isCurrent(c.slug) : false));
@@ -1327,13 +1346,7 @@ async function viewComps() {
   ];
   const PAL = ["#1ba1e2", "#a200ff", "#e51400", "#f09609", "#00aba9", "#8cbf26"];
   let k = 0;
-  // Logos der Wettbewerbe: ESPN liefert eine Variante fuer dunkle Hintergruende, die NB I kommt von TheSportsDB
-  const LOGO_ID = { "uefa.champions": 2, "uefa.europa": 2310, "uefa.europa.conf": 20296, "uefa.nations": 2395, "uefa.euroq": 56, "uefa.euro": 74, "fifa.worldq.uefa": 67, "fifa.world": 4, "fifa.friendly": 53, "ger.1": 10, "eng.1": 23, "esp.1": 15, "ita.1": 12, "fra.1": 9, "ned.1": 11, "por.1": 14, "ger.dfb_pokal": 2061, "eng.fa": 40, "eng.league_cup": 41 };
-  const logo = c => {
-    const u = c.slug === "hun.1" ? "https://r2.thesportsdb.com/images/media/league/badge/7o3q3t1616017529.png/small" : LOGO_ID[c.slug] ? `https://a.espncdn.com/i/leaguelogos/soccer/500-dark/${LOGO_ID[c.slug]}.png` : "";
-    // Faellt ein Logo aus, erscheint stattdessen der Name
-    return u ? `<img class="clogo${c.slug === "esp.1" ? " white" : ""}" src="${u}" alt="${esc(c.name)}" loading="lazy" onerror="this.parentNode.classList.add('nologo');this.remove()">` : "";
-  };
+  const logo = compLogo;
   return groups.filter(g => g[1].length).map(([t, l]) => `<section class="comp"><h2><span>${t}</span><span></span></h2><div class="cgrid">${l.map(c => `<button class="ctile${logo(c) ? "" : " nologo"}" style="background:${COMP_COLOR[c.slug] || PAL[k++ % PAL.length]}" data-comp="${c.slug}" aria-label="${esc(c.name)}">${logo(c)}<span class="cname">${esc(c.name)}</span></button>`).join("")}</div></section>`).join("");
 }
 // Unter der Tabelle im Spiel (Wunsch vom 14.11.2026): erst die laufenden Spiele, dann die naechsten.
@@ -1829,7 +1842,7 @@ async function renderDetail(force) {
   // Torschuetzen unter dem jeweiligen Team (ESPN ordnet Eigentore dem beguenstigten Team zu), mehrere Tore eines Spielers in einer Zeile
   const scorers = teamId => {
     if (hide || st.state === "pre") return "";
-    const by = new Map(), pid = new Map();
+    const by = new Map(), pid = new Map(), ass = new Map();
     for (const k of s.keyEvents || []) {
       if (!k.scoringPlay || String(k.team?.id) !== String(teamId)) continue;
       const tt = (k.type?.type || "") + " " + (k.type?.text || "");
@@ -1838,6 +1851,9 @@ async function renderDetail(force) {
       if (!by.has(name)) by.set(name, []);
       by.get(name).push((k.clock?.displayValue || "") + tag);
       if (k.participants?.[0]?.athlete?.id) pid.set(name, k.participants[0].athlete.id);
+      // Vorlage: ESPN führt den Vorlagengeber als zweiten Beteiligten (Wunsch vom 19.12.2026)
+      const as = !/own/i.test(tt) && k.participants?.[1]?.athlete;
+      if (as?.displayName) { if (!ass.has(as.displayName)) ass.set(as.displayName, { id: as.id, m: [] }); ass.get(as.displayName).m.push(k.clock?.displayValue || ""); }
     }
     const pAttr = (n, id) => id ? ` data-player="${esc(id)}" data-pname="${esc(n)}"` : "";
     // Rote Karten (auch Gelb-Rot) unter den Torschützen, mit Spieler und Minute (Wunsch vom 05.12.2026)
@@ -1846,7 +1862,8 @@ async function renderDetail(force) {
       const a = k.participants?.[0]?.athlete;
       return `<div${pAttr(a?.displayName || "", a?.id)}>${/yellow.?red|second yellow/i.test(tt) ? "🟨🟥" : "🟥"} ${esc(a?.displayName || "Rote Karte")} <span>${esc(k.clock?.displayValue || "")}</span></div>`;
     });
-    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div${pAttr(n, pid.get(n))}>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${reds.join("")}</div>` : "";
+    const assists = [...ass].map(([n, a]) => `<div class="as"${pAttr(n, a.id)}>Vorlage ${esc(n)} <span>${esc(a.m.join(", "))}</span></div>`).join("");
+    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div${pAttr(n, pid.get(n))}>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${assists}${reds.join("")}</div>` : "";
   };
   box.querySelector(".board").innerHTML = `
     <div data-team="${esc(home.team.id)}">${tlogo(home.team)}<div class="tn">${esc(deName(home.team))}</div>${scorers(home.team.id)}</div>
