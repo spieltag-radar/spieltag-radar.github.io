@@ -359,6 +359,13 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 .seg button.active{background:var(--accent);color:#fff;font-weight:500}
 .seg.small{gap:6px}.seg.small button{font-size:14px;padding:10px 12px;min-width:0}
 .seg.small button.active{background:#fff;color:#000;font-weight:500}
+/* Unterreiter (Spiele, Tabelle, Torschützen, Vorlagen, Karten) als farbige Kacheln wie das Hauptmenü, aktiv mit weißem Balken (Wunsch vom 19.12.2026) */
+.seg button[data-dtsub="games"],.seg.small button[data-dtsub="games"].active,.seg button[data-tablesub="games"],.seg.small button[data-tablesub="games"].active,.seg button[data-compsub="games"],.seg.small button[data-compsub="games"].active{background:#8cbf26;color:#fff}
+.seg button[data-dtsub="table"],.seg.small button[data-dtsub="table"].active,.seg button[data-tablesub="table"],.seg.small button[data-tablesub="table"].active,.seg button[data-compsub="table"],.seg.small button[data-compsub="table"].active{background:#1ba1e2;color:#fff}
+.seg button[data-dtsub="goals"],.seg.small button[data-dtsub="goals"].active,.seg button[data-tablesub="goals"],.seg.small button[data-tablesub="goals"].active,.seg button[data-compsub="goals"],.seg.small button[data-compsub="goals"].active{background:#e51400;color:#fff}
+.seg button[data-dtsub="assists"],.seg.small button[data-dtsub="assists"].active,.seg button[data-tablesub="assists"],.seg.small button[data-tablesub="assists"].active,.seg button[data-compsub="assists"],.seg.small button[data-compsub="assists"].active{background:#f09609;color:#fff}
+.seg button[data-dtsub="cards"],.seg.small button[data-dtsub="cards"].active,.seg button[data-tablesub="cards"],.seg.small button[data-tablesub="cards"].active,.seg button[data-compsub="cards"],.seg.small button[data-compsub="cards"].active{background:#a200ff;color:#fff}
+.seg.small button[data-dtsub].active,.seg.small button[data-tablesub].active,.seg.small button[data-compsub].active,.seg button[data-dtsub].active,.seg button[data-tablesub].active,.seg button[data-compsub].active{font-weight:600;box-shadow:inset 0 -4px 0 #fff}
 /* Spiele als Kacheln */
 .comp>.match{background:#1c1c1c;padding:12px;margin-bottom:6px}
 .comp>.match.fav{box-shadow:inset 4px 0 0 var(--accent)}
