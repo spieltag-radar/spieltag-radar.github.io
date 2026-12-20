@@ -1440,12 +1440,14 @@ function dayOrder(byDay) {
   const post = all.filter(e => !statusInfo(e).live && statusInfo(e).state === "post").sort((a, b) => t(b) - t(a));
   const pre = all.filter(e => !statusInfo(e).live && statusInfo(e).state !== "post").sort((a, b) => t(a) - t(b));
   const rel = { [ymd(new Date())]: "Heute", [ymd(addDays(new Date(), -1))]: "Gestern", [ymd(addDays(new Date(), 1))]: "Morgen" };
-  const group = list => {
+  // Gibt es einen Tag oben bei den Ergebnissen und unten bei den kommenden Spielen, heißt der untere "· noch offen" (Wunsch vom 20.12.2026)
+  const postDays = new Set(post.map(e => ymd(new Date(e.date))));
+  const group = (list, open) => {
     const m = new Map();
     for (const e of list) { const k = ymd(new Date(e.date)); if (!m.has(k)) m.set(k, []); m.get(k).push(e); }
-    return [...m].map(([k, evs]) => ({ title: (rel[k] ? rel[k] + ", " : "") + berlin(evs[0].date, rel[k] ? { day: "2-digit", month: "2-digit" } : { weekday: "long", day: "2-digit", month: "2-digit" }), evs }));
+    return [...m].map(([k, evs]) => ({ title: (rel[k] ? rel[k] + ", " : "") + berlin(evs[0].date, rel[k] ? { day: "2-digit", month: "2-digit" } : { weekday: "long", day: "2-digit", month: "2-digit" }) + (open && postDays.has(k) ? " · noch offen" : ""), evs }));
   };
-  return [...(live.length ? [{ title: "Live", evs: live }] : []), ...group(post), ...group(pre)];
+  return [...(live.length ? [{ title: "Live", evs: live }] : []), ...group(post), ...group(pre, true)];
 }
 /* ================= Ungarn NB I ueber TheSportsDB ================= */
 const TSDB = "https://www.thesportsdb.com/api/v1/json/123/";
