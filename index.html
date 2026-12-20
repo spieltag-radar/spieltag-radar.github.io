@@ -453,9 +453,10 @@ async function isCurrent(slug) {
 }
 // Markenfarben der Wettbewerbe fuer die Kacheln
 const COMP_COLOR = { "uefa.champions": "#1e3a8a", "uefa.europa": "#f26d00", "uefa.europa.conf": "#16a34a", "uefa.nations": "#0f4c81", "uefa.euroq": "#1d4ed8", "uefa.euro": "#1d4ed8", "fifa.worldq.uefa": "#8a1538", "fifa.world": "#8a1538",
-  "ger.1": "#d20515", "eng.1": "#37003c", "esp.1": "#ff4b44", "ita.1": "#008fd7", "fra.1": "#091c3e", "ned.1": "#f36c21", "por.1": "#00205b", "hun.1": "#52ae32" };
+  "ger.1": "#d20515", "ger.2": "#8c0f17", "eng.1": "#37003c", "esp.1": "#ff4b44", "ita.1": "#008fd7", "fra.1": "#091c3e", "ned.1": "#f36c21", "por.1": "#00205b", "hun.1": "#52ae32" };
 // Weitere Ligen nur im Reiter "Wettbewerbe" (nicht in "Spiele" und "Tabellen")
 const EXTRA = [
+  { slug: "ger.2", name: "2. Bundesliga", table: true },
   { slug: "esp.1", name: "La Liga", table: true },
   { slug: "ita.1", name: "Serie A", table: true },
   { slug: "fra.1", name: "Ligue 1", table: true },
@@ -1334,13 +1335,14 @@ async function statsHTML(slug, sub) {
 // Logos der Wettbewerbe: ESPN liefert eine Variante fuer dunkle Hintergruende, die NB I kommt von TheSportsDB
 const LOGO_ID = { "uefa.champions": 2, "uefa.europa": 2310, "uefa.europa.conf": 20296, "uefa.nations": 2395, "uefa.euroq": 56, "uefa.euro": 74, "fifa.worldq.uefa": 67, "fifa.world": 4, "fifa.friendly": 53, "ger.1": 10, "eng.1": 23, "esp.1": 15, "ita.1": 12, "fra.1": 9, "ned.1": 11, "por.1": 14, "ger.dfb_pokal": 2061, "eng.fa": 40, "eng.league_cup": 41 };
 function compLogo(c) {
-  const u = c.slug === "hun.1" ? "https://r2.thesportsdb.com/images/media/league/badge/7o3q3t1616017529.png/small" : LOGO_ID[c.slug] ? `https://a.espncdn.com/i/leaguelogos/soccer/500-dark/${LOGO_ID[c.slug]}.png` : "";
+  const u = c.slug === "hun.1" ? "https://r2.thesportsdb.com/images/media/league/badge/7o3q3t1616017529.png/small" : c.slug === "ger.2" ? "https://a.espncdn.com/i/leaguelogos/soccer/500/97.png" : LOGO_ID[c.slug] ? `https://a.espncdn.com/i/leaguelogos/soccer/500-dark/${LOGO_ID[c.slug]}.png` : "";
   // Faellt ein Logo aus, erscheint stattdessen der Name
   return u ? `<img class="clogo${c.slug === "esp.1" ? " white" : ""}" src="${u}" alt="${esc(c.name)}" loading="lazy" onerror="this.parentNode.classList.add('nologo');this.remove()">` : "";
 }
 // Start: Schnellzugriff auf den aktuellen Spieltag aller Ligen (Wunsch vom 06.12.2026), Länderturniere nur solange sie laufen
 function quickHTML() {
   const list = [...COMPS.filter(c => c.table && (!c.intl || store.get("sr_cur_" + c.slug, null)?.v)), ...EXTRA.filter(c => c.table)];
+  const i2 = list.findIndex(c => c.slug === "ger.2"); if (i2 > 0) list.splice(1, 0, ...list.splice(i2, 1));
   return `<section class="comp"><h2><span>Aktueller Spieltag</span><span></span></h2><div class="qgrid">${list.map(c => `<button class="ctile${compLogo(c) ? "" : " nologo"}" style="background:${COMP_COLOR[c.slug] || "#1ba1e2"}" data-golr="${esc(c.slug)}" aria-label="${esc(c.name)}">${compLogo(c)}<span class="cname">${esc(c.name)}</span></button>`).join("")}</div></section>`;
 }
 
@@ -1350,7 +1352,7 @@ async function viewComps() {
   const groups = [
     ["Europapokal", COMPS.filter(c => c.slug.startsWith("uefa.") && !c.intl)],
     ["Länderturniere", COMPS.filter((c, i) => cur[i])],
-    ["Ligen", [COMP_BY["ger.1"], COMP_BY["eng.1"], ...EXTRA]]
+    ["Ligen", [COMP_BY["ger.1"], COMP_BY["ger.2"], COMP_BY["eng.1"], ...EXTRA.filter(c => c.slug !== "ger.2")]]
   ];
   const PAL = ["#1ba1e2", "#a200ff", "#e51400", "#f09609", "#00aba9", "#8cbf26"];
   let k = 0;
