@@ -120,7 +120,7 @@ body.noscroll{overflow:hidden}
 .board .sc{margin-top:8px;font-size:18px;line-height:1.4;color:#dcdcdc}
 .board .sc div+div{margin-top:4px}
 .board .sc span{color:#fff;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.board .sc .as{font-size:15px;color:#a8a8a8}.board .sc .as span{color:#cfcfcf;font-weight:500}
+.board .sc .as{font-size:14px;color:#a8a8a8;margin:-2px 0 4px}.board .sc .as span{color:#cfcfcf;font-weight:500}
 .dtabs{display:flex;gap:2px}
 .dtabs button{flex:1;background:none;border:none;color:var(--muted);padding:10px 2px;font-size:16px;border-bottom:2px solid transparent}
 .dtabs button.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
@@ -1865,7 +1865,8 @@ async function renderDetail(force) {
       if (k.participants?.[0]?.athlete?.id) pid.set(name, k.participants[0].athlete.id);
       // Vorlage: ESPN führt den Vorlagengeber als zweiten Beteiligten (Wunsch vom 19.12.2026)
       const as = !/own/i.test(tt) && k.participants?.[1]?.athlete;
-      if (as?.displayName) { if (!ass.has(as.displayName)) ass.set(as.displayName, { id: as.id, m: [] }); ass.get(as.displayName).m.push(k.clock?.displayValue || ""); }
+      // Vorlage direkt unter dem jeweiligen Torschützen (Korrektur vom 31.12.2026)
+      if (as?.displayName) { if (!ass.has(name)) ass.set(name, []); ass.get(name).push({ n: as.displayName, id: as.id, m: k.clock?.displayValue || "" }); }
     }
     const pAttr = (n, id) => id ? ` data-player="${esc(id)}" data-pname="${esc(n)}"` : "";
     // Rote Karten (auch Gelb-Rot) unter den Torschützen, mit Spieler und Minute (Wunsch vom 05.12.2026)
@@ -1874,8 +1875,8 @@ async function renderDetail(force) {
       const a = k.participants?.[0]?.athlete;
       return `<div${pAttr(a?.displayName || "", a?.id)}>${/yellow.?red|second yellow/i.test(tt) ? "🟨🟥" : "🟥"} ${esc(a?.displayName || "Rote Karte")} <span>${esc(k.clock?.displayValue || "")}</span></div>`;
     });
-    const assists = [...ass].map(([n, a]) => `<div class="as"${pAttr(n, a.id)}>Vorlage ${esc(n)} <span>${esc(a.m.join(", "))}</span></div>`).join("");
-    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div${pAttr(n, pid.get(n))}>${esc(n)} <span>${esc(m.join(", "))}</span></div>`).join("")}${assists}${reds.join("")}</div>` : "";
+    const asOf = n => (ass.get(n) || []).map(a => `<div class="as"${pAttr(a.n, a.id)}>Vorlage ${esc(a.n)}${by.get(n).length > 1 ? ` <span>${esc(a.m)}</span>` : ""}</div>`).join("");
+    return by.size || reds.length ? `<div class="sc">${[...by].map(([n, m]) => `<div${pAttr(n, pid.get(n))}>${esc(n)} <span>${esc(m.join(", "))}</span></div>${asOf(n)}`).join("")}${reds.join("")}</div>` : "";
   };
   box.querySelector(".board").innerHTML = `
     <div data-team="${esc(home.team.id)}">${tlogo(home.team)}<div class="tn">${esc(deName(home.team))}</div>${scorers(home.team.id)}</div>
