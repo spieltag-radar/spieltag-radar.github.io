@@ -800,7 +800,7 @@ document.addEventListener("click", e => {
   if (gv) { goView(gv.dataset.goview); return; }
   if (e.target.closest("[data-spoilertile]")) { $("#spoilerBtn").click(); return; }
   const tm = e.target.closest("[data-team]"), pl0 = e.target.closest("[data-player]");
-  if (tm && !(pl0 && tm.contains(pl0))) { e.preventDefault(); openTeam(tm.dataset.team); return; }
+  if (tm && !(pl0 && tm.contains(pl0))) { e.preventDefault(); openTeam(tm.dataset.team, tm.matches("tr")); return; }
   const pl = pl0;
   if (pl) { e.preventDefault(); openPlayer(pl.dataset.player, pl.dataset.pname || ""); return; }
   if (e.target.closest("[data-closeplayer]")) { closePlayer(false); return; }
@@ -1554,11 +1554,36 @@ async function tsdbRoundsLoad(c, season, from, to) {
   }
   return rounds;
 }
+// NB I: Torschuetzen und Karten holt eine GitHub Action zweimal taeglich vom ungarischen Verband (MLSZ) nach data/nb1.json
+async function nb1StatsHTML(sub) {
+  if (sub === "assists") return `<div class="empty">Für die NB I gibt es keine Daten zu Torvorlagen.<br>Der ungarische Verband veröffentlicht sie nicht.</div>`;
+  let j;
+  try { j = await getJSON("data/nb1.json", 30 * 60000); } catch { return `<div class="empty">Noch keine Daten. Sie werden zweimal täglich abgerufen.</div>`; }
+  const stand = j.updated ? berlin(j.updated, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " Uhr" : "";
+  const note = `<p class="note">Saison ${esc(j.season || "")}. Stand: ${esc(stand)}. Quelle: Ungarischer Fußballverband (MLSZ).</p>`;
+  const row = (r, n, c, v) => `<div class="lead"><span class="r">${r}</span><span></span><span>${esc(n)}<small>${esc(c)}</small></span><span class="sp"></span><span class="v">${v}</span></div>`;
+  const ranked = (list, val) => { let rank = 0, prev = null; return list.map((x, i) => { if (val(x) !== prev) { rank = i + 1; prev = val(x); } return [rank, x]; }); };
+  if (sub === "goals") {
+    const g = (j.goals || []).slice(0, 20);
+    if (!g.length) return `<div class="empty">Noch keine Daten.</div>`;
+    return `<section class="comp">${ranked(g, x => x.v).map(([r, x]) => row(r, x.n, x.c, x.v)).join("")}</section>` + note;
+  }
+  const block = (list, val, label, icon) => {
+    const l = list.filter(x => val(x) > 0).sort((a, b) => val(b) - val(a) || a.n.localeCompare(b.n)).slice(0, 15);
+    return `<section class="comp"><h2><span>${icon} ${label}</span></h2>${l.length ? ranked(l, val).map(([r, x]) => row(r, x.n, x.c, val(x))).join("") : `<div class="empty">Noch keine Daten.</div>`}</section>`;
+  };
+  const cards = j.cards || [];
+  return block(cards, x => x.y, "Gelbe Karten", "🟨") + block(cards, x => x.red, "Rote Karten", "🟥") + note;
+}
 async function tsdbPage(slug) {
   const c = COMP_BY[slug];
-  const sub = state.compSub === "table" ? "table" : "games";
+  const sub = ["table", "goals", "assists", "cards"].includes(state.compSub) ? state.compSub : "games";
   let html = `<div class="ctop"><button class="back" data-compback="1">‹ Wettbewerbe</button><b>${esc(c.name)}</b></div>`;
-  html += `<div class="seg small">${[["games","Spiele"],["table","Tabelle"]].map(([k, l]) => `<button data-compsub="${k}" class="${k === sub ? "active" : ""}">${l}</button>`).join("")}</div>`;
+  html += `<div class="seg small">${[["games","Spiele"],["table","Tabelle"],["goals","Torschützen"],["assists","Vorlagen"],["cards","Karten"]].map(([k, l]) => `<button data-compsub="${k}" class="${k === sub ? "active" : ""}">${l}</button>`).join("")}</div>`;
+  if (sub === "goals" || sub === "assists" || sub === "cards") {
+    if (state.spoiler && !state.tablesRevealed) return html + `<div class="empty">Statistiken verraten Ergebnisse.<br><br><button class="reveal" data-showtable="1">Trotzdem anzeigen</button></div>`;
+    return html + await nb1StatsHTML(sub);
+  }
   const { next, past, season, lastRound } = await tsdbContext(c);
   if (!season) return html + `<div class="empty">Daten für die NB I sind gerade nicht erreichbar.</div>`;
   if (sub === "table") {
@@ -2050,12 +2075,13 @@ window.addEventListener("popstate", () => {
 
 /* ================= Teamseite: letzte und naechste Spiele ================= */
 let zTop = 20;
-const team = { id: null };
-function openTeam(id) {
+const team = { id: null, squad: false };
+// squad: aus einer Tabelle geoeffnet, dann steht der Kader oben
+function openTeam(id, squad) {
   if (!id) return;
-  team.id = id;
+  team.id = id; team.squad = !!squad;
   const box = $("#teamview");
-  box.innerHTML = `<div class="dhead"><div class="dtop"><button class="back" data-closeteam="1">‹ Zurück</button><span class="dcomp">Team</span></div><div class="thead"></div></div><div class="dbody"><div class="load">Lade Spiele …</div></div>`;
+  box.innerHTML = `<div class="dhead"><div class="dtop"><button class="back" data-closeteam="1">‹ Zurück</button><span class="dcomp">${squad ? "Kader" : "Team"}</span></div><div class="thead"></div></div><div class="dbody"><div class="load">Lade Spiele …</div></div>`;
   box.classList.add("open"); document.body.classList.add("noscroll"); box.scrollTop = 0; box.style.zIndex = ++zTop;
   try { history.pushState({ team: id }, ""); } catch {}
   renderTeam();
@@ -2079,10 +2105,11 @@ async function renderTeam() {
   const next = all.filter(e => statusInfo(e).state !== "post").sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 3);
   [...past, ...next].forEach(e => evIndex.set(e.id, e));
   const y = box.scrollTop;
-  box.querySelector(".dbody").innerHTML = `<div class="tnews"></div>` + (res.status !== "fulfilled" ? `<div class="err">Ergebnisse konnten nicht geladen werden.</div>` : "") +
+  const sqSlot = `<div class="tsquad"><div class="load">Lade Kader …</div></div>`;
+  box.querySelector(".dbody").innerHTML = (team.squad ? sqSlot : "") + `<div class="tnews"></div>` + (res.status !== "fulfilled" ? `<div class="err">Ergebnisse konnten nicht geladen werden.</div>` : "") +
     `<section class="comp"><h2><span>Letzte Spiele</span><span></span></h2>${past.map(e => matchHTML(e, e.league?.slug, { withDate: true })).join("") || `<div class="empty">Keine Spiele gefunden.</div>`}</section>` +
     `<section class="comp"><h2><span>Nächste Spiele</span><span></span></h2>${next.map(e => matchHTML(e, e.league?.slug, { withDate: true })).join("") || `<div class="empty">Keine Termine.</div>`}</section>` +
-    `<div class="tsquad"><div class="load">Lade Kader …</div></div>`;
+    (team.squad ? "" : sqSlot);
   box.scrollTop = y;
   fillVideos(box);
   // Ligen des Teams, haeufigste zuerst (fuer Kader und ESPN-News braucht ESPN eine Liga)
@@ -2156,7 +2183,7 @@ async function renderTsdbTeam(box, id) {
   const past = evs.filter(e => statusInfo(e).state === "post").sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const next = evs.filter(e => statusInfo(e).state !== "post").sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 3);
   [...past, ...next].forEach(e => evIndex.set(e.id, e));
-  box.querySelector(".dbody").innerHTML =
+  box.querySelector(".dbody").innerHTML = (team.squad ? `<section class="comp"><h2><span>Kader</span><span></span></h2><div class="empty">Für die NB I gibt es keine Kaderdaten.</div></section>` : "") +
     `<section class="comp"><h2><span>Letzte Spiele</span><span></span></h2>${past.map(e => matchHTML(e, "hun.1", { withDate: true, noDetail: true })).join("") || `<div class="empty">Keine Spiele gefunden.</div>`}</section>` +
     `<section class="comp"><h2><span>Nächste Spiele</span><span></span></h2>${next.map(e => matchHTML(e, "hun.1", { withDate: true, noDetail: true })).join("") || `<div class="empty">Keine Termine.</div>`}</section>` +
     `<p class="note">Nur Spiele der NB I. Quelle: TheSportsDB, Videos vom ungarischen Verband (MLSZ).</p>`;
@@ -2531,6 +2558,18 @@ const resume = () => {
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden) { lastShown = Date.now(); store.set("sr_hidden", lastShown); } else resume(); });
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
+// Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
+// (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
+const BUILD = "2027-01-01-1";
+async function checkUpdate() {
+  try {
+    const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
+    const m = t.match(/const BUILD = "([^"]+)"/);
+    if (m && m[1] !== BUILD && sessionStorage.getItem("sr_upd") !== m[1]) { sessionStorage.setItem("sr_upd", m[1]); location.replace(location.pathname + "?v=" + encodeURIComponent(m[1])); }
+  } catch {}
+}
+checkUpdate();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 window.addEventListener("pageshow", e => { if (e.persisted) { cache.clear(); resume(); } });
 
 /* ================= Nach unten ziehen zum Aktualisieren (ueberall) ================= */
