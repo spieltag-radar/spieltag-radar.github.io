@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0b1a33">
 <title>Spieltag-Radar</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2322c55e'/%3E%3Ccircle cx='50' cy='50' r='18' fill='%230f1115'/%3E%3C/svg%3E">
@@ -384,7 +384,42 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 /* Tabellen groesser */
 .tbl{font-size:18px}.tbl th{font-size:15px}.tbl th,.tbl td{padding:9px 3px}.tbl td.t{max-width:118px}.tbl td.t img{width:22px;height:22px}
 .lead{font-size:18px}.lead small{font-size:15px}.lead .v{font-size:21px}
+/* ================= Design "Art Deco" passend zum App-Icon (eingeführt 01.01.2027) =================
+   Nachtblau und Gold, Überschriften in Art-Deco-Schrift, Daten in gut lesbarer Systemschrift */
+:root{--bg:#0b1a33;--card:#10254a;--card2:#13305e;--line:#d4a73a55;--text:#f7f1e1;--muted:#d9cba3;--accent:#e0b64a}
+html,body{background:#0b1a33!important;color:#f7f1e1!important}
+body{background:radial-gradient(ellipse at 50% 0%,#17386b 0%,#0b1a33 55%) fixed!important}
+header{background:rgba(11,26,51,.95)!important;border-bottom:2px solid #d4a73a!important}
+header h1,.top h1{font-family:'Poiret One',sans-serif!important;color:#f6e27a!important;letter-spacing:4px!important;font-size:19px!important;font-weight:400!important;white-space:nowrap}
+nav button{background:#0b1a33!important;border:2px solid #d4a73a!important;color:#f6e27a!important;font-family:'Josefin Sans',sans-serif!important;font-size:13px!important;font-weight:700!important;text-transform:uppercase;letter-spacing:0!important;padding-left:6px!important;box-shadow:inset 0 0 0 4px #0b1a33,inset 0 0 0 5px #d4a73a88!important}
+nav button.active{background:linear-gradient(180deg,#f6e27a,#d4a73a 55%,#a57a26)!important;color:#0b1a33!important;box-shadow:none!important}
+section.comp h2{border-bottom:1px solid #d4a73a88;padding-bottom:6px}
+section.comp h2 span:first-child{font-family:'Josefin Sans',sans-serif!important;font-weight:700!important;color:#f6e27a!important;text-transform:uppercase;letter-spacing:2px;font-size:22px!important}
+section.comp h2 span:last-child{color:#d9cba3!important}
+.tile{background:#10254a!important;color:#f7f1e1!important;border:1px solid #d4a73a!important;box-shadow:inset 0 0 0 4px #10254a,inset 0 0 0 5px #d4a73a55}
+.trow{background:#0b1a33!important;border-top:1px solid #d4a73a44!important;color:#f7f1e1!important}
+.trow .when,.trow .when small{color:#d9cba3!important}
+.tile .lbl{color:#e0b64a!important;text-transform:uppercase;letter-spacing:2px;font-weight:700}
+.tile .th b{font-family:'Josefin Sans',sans-serif!important;font-weight:700!important;color:#f6e27a!important}
+.pl2 span,.pl2 b,.op{color:#f7f1e1!important}.pl2.win span,.pl2.win b{color:#fff!important}
+.crest{background:#f7f1e1!important}
+.rb.w{background:#e0b64a!important;color:#0b1a33!important}.rb.l{background:#8e2424!important;color:#fff!important}.rb.d{background:#5b6b86!important;color:#fff!important}
+.vid{background:#13305e!important;color:#f6e27a!important;border:1px solid #d4a73a88}
+.ctile,.qgrid .ctile{background:#0b1a33!important;border:1px solid #d4a73a!important;box-shadow:inset 0 0 0 3px #0b1a33,inset 0 0 0 4px #d4a73a66}
+.meta{color:#e0b64a!important}.sc2{color:#f6e27a!important}
+.tile.today .sc,.tile.today .sc span{color:#f7f1e1!important}
+.spoiler{color:#f6e27a!important}.spoiler .sw{border-color:#d4a73a!important}.spoiler .sw i{background:#d4a73a!important}.spoiler.on .sw{background:#d4a73a!important}.spoiler.on .sw i{background:#0b1a33!important}
+/* Die farbigen Unterreiter (Tabelle, Torschützen, Vorlagen, Karten) behalten ihre Farben, alle übrigen Reiter werden nachtblau mit Gold */
+.seg button:not([data-dtsub]):not([data-tablesub]):not([data-compsub]){background:#0b1a33!important;border:1px solid #d4a73a!important;color:#f6e27a!important}
+.seg button.active:not([data-dtsub]):not([data-tablesub]):not([data-compsub]){background:linear-gradient(180deg,#f6e27a,#d4a73a 55%,#a57a26)!important;color:#0b1a33!important;box-shadow:none!important;font-weight:700}
+#detail,#teamview,#playerview,#searchview{background:radial-gradient(ellipse at 50% 0%,#17386b 0%,#0b1a33 55%)!important}
+.back{border-color:#d4a73a!important;color:#f6e27a!important}
+.board .tn{color:#f6e27a!important}.board .sc{color:#f7f1e1!important}.board .sc .as{color:#cdbf98!important}
+.bars i{background:#e0b64a!important}
+.tbl th{color:#e0b64a!important}.tbl td{color:#f7f1e1!important}.tbl tr.fav td{background:#1b3a6e!important}
+.note,.status{color:#cdbf98!important}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Josefin+Sans:wght@600;700&display=swap">
 </head>
 <body>
 <header>
