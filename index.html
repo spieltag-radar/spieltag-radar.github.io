@@ -418,6 +418,21 @@ section.comp h2 span:last-child{color:#d9cba3!important}
 .bars i{background:#e0b64a!important}
 .tbl th{color:#e0b64a!important}.tbl td{color:#f7f1e1!important}.tbl tr.fav td{background:#1b3a6e!important}
 .note,.status{color:#cdbf98!important}
+/* Lesbarkeit (Korrektur vom 01.01.2027): weniger Rahmen und Glanz, ruhigere Goldtöne, hellere Nebentexte, größere Logos */
+body{background:radial-gradient(ellipse at 50% 0%,#1a3a6a 0%,#0f213f 60%) fixed!important}
+.tile{background:#142b52!important;border:1px solid #d4a73a77!important;box-shadow:none!important}
+.trow{background:#10244a!important;border-top:1px solid #d4a73a33!important}
+nav button{box-shadow:none!important;border-width:1px!important;color:#ecd68c!important}
+section.comp h2{border-bottom:1px solid #d4a73a55}
+section.comp h2 span:first-child{color:#ecd68c!important;letter-spacing:1px;font-size:20px!important}
+.tile .th b{color:#ecd68c!important}.tile .lbl{color:#e3c46e!important;letter-spacing:1px}
+.trow .when,.trow .when small,section.comp h2 span:last-child{color:#e6dcc0!important}
+.note,.status{color:#ddd2b4!important}.board .sc .as{color:#ddd2b4!important}
+.tbl th{color:#e3c46e!important}.tbl tbody tr:nth-child(even) td{background:#ffffff08}
+.seg button:not([data-dtsub]):not([data-tablesub]):not([data-compsub]){border-color:#d4a73a88!important;color:#ecd68c!important}
+.qgrid{gap:6px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.qgrid .ctile{height:auto;aspect-ratio:1;padding:5px;background:#1b3561!important;border:1px solid #d4a73a66!important;box-shadow:none!important}
+.qgrid .ctile .clogo{max-width:none;max-height:none;width:100%;height:100%;object-fit:contain}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Josefin+Sans:wght@600;700&display=swap">
 </head>
@@ -2560,7 +2575,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { las
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 // Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
 // (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
-const BUILD = "2027-01-01-1";
+const BUILD = "2027-01-01-2";
 async function checkUpdate() {
   try {
     const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
