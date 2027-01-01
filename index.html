@@ -447,6 +447,10 @@ th,.car th,.dcomp,.board .st,.board .sc .as,.stat .lbl span:nth-child(2),.pl .po
 .car td.c small,.srow small,.nitem small,.sq .inj,.rt,.gn,.pnm{font-size:15px!important}
 .nitem span{font-size:16px!important}
 footer{font-size:15px!important}
+/* Bunte Unterreiter größer und bei Bedarf zweizeilig, nie seitlich wischen (Entscheidung 1B vom 01.01.2027) */
+.seg.small{flex-wrap:wrap;overflow-x:visible;gap:6px}
+.seg.small button{flex:1 0 calc(33.33% - 4px);min-width:0!important;font-size:16px!important;padding:11px 4px!important;text-align:center!important}
+.seg.small:has(> button:nth-child(4):last-child) button{flex-basis:calc(50% - 3px)}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Josefin+Sans:wght@600;700&display=swap">
 </head>
@@ -2589,7 +2593,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { las
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 // Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
 // (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
-const BUILD = "2027-01-01-3";
+const BUILD = "2027-01-01-4";
 async function checkUpdate() {
   try {
     const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
