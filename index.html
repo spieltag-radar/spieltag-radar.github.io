@@ -386,7 +386,7 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 .lead{font-size:18px}.lead small{font-size:15px}.lead .v{font-size:21px}
 /* ================= Design "Art Deco" passend zum App-Icon (eingeführt 01.01.2027) =================
    Nachtblau und Gold, Überschriften in Art-Deco-Schrift, Daten in gut lesbarer Systemschrift */
-:root{--eu-cl:#3b82f6;--eu-clq:#9cc7ff;--eu-el:#f09609;--eu-ecl:#34c759;--eu-ecp:#9be3ad;--bg:#0b1a33;--card:#10254a;--card2:#13305e;--line:#d4a73a55;--text:#f7f1e1;--muted:#d9cba3;--accent:#e0b64a}
+:root{--eu-up:#14b8a6;--eu-upq:#7fded3;--eu-dq:#ff9b9b;--eu-down:#e5484d;--eu-cl:#3b82f6;--eu-clq:#9cc7ff;--eu-el:#f09609;--eu-ecl:#34c759;--eu-ecp:#9be3ad;--bg:#0b1a33;--card:#10254a;--card2:#13305e;--line:#d4a73a55;--text:#f7f1e1;--muted:#d9cba3;--accent:#e0b64a}
 html,body{background:#0b1a33!important;color:#f7f1e1!important}
 body{background:radial-gradient(ellipse at 50% 0%,#17386b 0%,#0b1a33 55%) fixed!important}
 header{background:rgba(11,26,51,.95)!important;border-bottom:2px solid #d4a73a!important}
@@ -453,7 +453,7 @@ footer{font-size:15px!important}
 .seg.small:has(> button:nth-child(4):last-child) button{flex-basis:calc(50% - 3px)}
 /* Europäische Plätze in den Tabellen: farbiger Streifen links an der Platzierung, Legende darunter */
 .tbl tr[class*="eu-"] td.r{box-shadow:inset 5px 0 0 var(--eu)}
-.tbl tr.eu-cl{--eu:#3b82f6}.tbl tr.eu-clq{--eu:#9cc7ff}.tbl tr.eu-el{--eu:#f09609}.tbl tr.eu-ecl{--eu:#34c759}.tbl tr.eu-ecp{--eu:#9be3ad}
+.tbl tr.eu-cl{--eu:#3b82f6}.tbl tr.eu-clq{--eu:#9cc7ff}.tbl tr.eu-el{--eu:#f09609}.tbl tr.eu-ecl{--eu:#34c759}.tbl tr.eu-ecp{--eu:#9be3ad}.tbl tr.eu-up{--eu:#14b8a6}.tbl tr.eu-upq{--eu:#7fded3}.tbl tr.eu-dq{--eu:#ff9b9b}.tbl tr.eu-down{--eu:#e5484d}
 .eulg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 4px;font-size:16px;color:#f7f1e1}
 .eulg span{display:inline-flex;align-items:center;gap:6px}.eulg i{width:14px;height:14px;border-radius:2px;background:var(--eu);display:inline-block}
 .sqh{text-transform:none!important}
@@ -1398,7 +1398,7 @@ async function statsHTML(slug, sub) {
     entries.sort((a, b) => (+stat(a, "rank") || 99) - (+stat(b, "rank") || 99));
     html += `<section class="comp">${groups.length > 1 ? `<h2><span>${esc(String(g.name || "").replace(/^Group /, "Gruppe ").replace(/^League /, "Liga "))}</span></h2>` : ""}
       <table class="tbl"><thead><tr><th class="r">#</th><th class="t">Team</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>Diff</th><th>Pkt</th></tr></thead><tbody>
-      ${entries.map(e => `<tr class="${MY_IDS.has(e.team.id) ? "fav" : ""}${groups.length === 1 ? euCls(slug, +stat(e, "rank")) : ""}" data-team="${esc(e.team.id)}"><td class="r">${esc(stat(e, "rank"))}</td>
+      ${entries.map(e => `<tr class="${MY_IDS.has(e.team.id) ? "fav" : ""}${groups.length === 1 ? euCls(slug, +stat(e, "rank"), entries.length) : ""}" data-team="${esc(e.team.id)}"><td class="r">${esc(stat(e, "rank"))}</td>
         <td class="t">${e.team.logos?.[0]?.href ? `<img loading="lazy" src="${esc(e.team.logos[0].href)}" alt="">` : ""}<span>${esc(deName(e.team))}</span></td>
         <td>${esc(stat(e, "gamesPlayed"))}</td><td>${esc(stat(e, "wins"))}</td><td>${esc(stat(e, "ties"))}</td><td>${esc(stat(e, "losses"))}</td><td>${esc(stat(e, "pointsFor"))}:${esc(stat(e, "pointsAgainst"))}</td><td>${esc(stat(e, "pointDifferential"))}</td><td><b>${esc(stat(e, "points"))}</b></td></tr>`).join("")}
       </tbody></table>${groups.length === 1 ? euLegend(slug) : ""}</section>`;
@@ -1413,12 +1413,26 @@ const EURO_TOP4 = ["cl", "cl", "cl", "cl", "el", "ecl"];
 const EURO = { "eng.1": EURO_TOP4, "esp.1": EURO_TOP4, "ita.1": EURO_TOP4, "ger.1": EURO_TOP4,
   "fra.1": ["cl", "cl", "cl", "clq", "el", "ecl"], "por.1": ["cl", "cl", "clq", "el", "ecl"],
   "ned.1": ["cl", "clq", "el", "ecp", "ecp", "ecp", "ecp"], "hun.1": ["clq", "ecl", "ecl"] };
-const EURO_LBL = { cl: "Champions League", clq: "Champions-League-Quali", el: "Europa League", ecl: "Conference League", ecp: "Play-offs Conference League" };
-const euCls = (slug, rank) => { const k = EURO[slug]?.[rank - 1]; return k ? " eu-" + k : ""; };
+// Auf- und Abstieg 2026/27 (negative Zahlen zählen von unten: -1 = Letzter). Geprüft am 01.01.2027.
+// NB I: neu ab 2026/27 nur der Zwölfte direkt runter, der Elfte in die Relegation gegen den Zweiten der NB II.
+const REL_3DOWN = { down: [-3, -2, -1] }, REL_REL = { dq: [-3], down: [-2, -1] };
+const REL = { "ger.1": REL_REL, "ger.2": { up: [1, 2], upq: [3], dq: [-3], down: [-2, -1] }, "eng.1": REL_3DOWN, "esp.1": REL_3DOWN, "ita.1": REL_3DOWN,
+  "fra.1": REL_REL, "ned.1": REL_REL, "por.1": REL_REL, "hun.1": { dq: [-2], down: [-1] } };
+const EURO_LBL = { cl: "Champions League", clq: "Champions-League-Quali", el: "Europa League", ecl: "Conference League", ecp: "Play-offs Conference League", up: "Aufstieg", upq: "Relegation um den Aufstieg", dq: "Relegation gegen den Abstieg", down: "Abstieg" };
+function zoneOf(slug, rank, n) {
+  const e = EURO[slug]?.[rank - 1]; if (e) return e;
+  const r = REL[slug]; if (!r || !n) return "";
+  return ["up", "upq", "dq", "down"].find(k => (r[k] || []).some(x => (x > 0 ? x : n + 1 + x) === rank)) || "";
+}
+const euCls = (slug, rank, n) => { const k = zoneOf(slug, rank, n); return k ? " eu-" + k : ""; };
 function euLegend(slug) {
-  const l = EURO[slug]; if (!l) return "";
-  const keys = [...new Set(l)];
-  return `<div class="eulg">${keys.map(k => `<span class="eu-${k}" style="--eu:var(--eu-${k})"><i></i>${EURO_LBL[k]}</span>`).join("")}</div><p class="note">Europäische Plätze für 2027/28 nach heutigem Stand. Der Pokalsieger und zwei Zusatzplätze für die Ligen mit der besten Europapokal-Saison können die Plätze noch verschieben.</p>`;
+  const r = REL[slug] || {};
+  const keys = [...new Set(EURO[slug] || []), ...["up", "upq", "dq", "down"].filter(k => r[k])];
+  if (!keys.length) return "";
+  const notes = [];
+  if (EURO[slug]) notes.push("Europäische Plätze für 2027/28 nach heutigem Stand. Der Pokalsieger und zwei Zusatzplätze für die Ligen mit der besten Europapokal-Saison können die Plätze noch verschieben.");
+  if (slug === "hun.1") notes.push("Nach der Hauptrunde spielen die Teams in Dreiergruppen (Platz 1 bis 4, 5 bis 8, 9 bis 12) die Endplatzierung aus.");
+  return `<div class="eulg">${keys.map(k => `<span style="--eu:var(--eu-${k})"><i></i>${EURO_LBL[k]}</span>`).join("")}</div>${notes.map(t => `<p class="note">${t}</p>`).join("")}`;
 }
 /* ================= Ansicht: Wettbewerbe ================= */
 // Logos der Wettbewerbe: ESPN liefert eine Variante fuer dunkle Hintergruende, die NB I kommt von TheSportsDB
@@ -1659,7 +1673,7 @@ async function tsdbPage(slug) {
     });
     const list = [...tab.values()].map(t => ({ ...t, p: t.s * 3 + t.u, d: t.gf - t.ga })).sort((x, y) => y.p - x.p || y.d - x.d || y.gf - x.gf || x.n.localeCompare(y.n));
     return html + `<section class="comp"><table class="tbl"><thead><tr><th class="r">#</th><th class="t">Team</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>Diff</th><th>Pkt</th></tr></thead><tbody>
-      ${list.map((t, i) => `<tr class="${euCls("hun.1", i + 1).trim()}" data-team="tsdb${esc(t.id)}"><td class="r">${i + 1}</td><td class="t">${t.b ? `<img loading="lazy" src="${esc(t.b)}/tiny" alt="">` : ""}<span>${esc(t.n)}</span></td><td>${t.sp}</td><td>${t.s}</td><td>${t.u}</td><td>${t.nl}</td><td>${t.gf}:${t.ga}</td><td>${t.d > 0 ? "+" + t.d : t.d}</td><td><b>${t.p}</b></td></tr>`).join("")}
+      ${list.map((t, i) => `<tr class="${euCls("hun.1", i + 1, list.length).trim()}" data-team="tsdb${esc(t.id)}"><td class="r">${i + 1}</td><td class="t">${t.b ? `<img loading="lazy" src="${esc(t.b)}/tiny" alt="">` : ""}<span>${esc(t.n)}</span></td><td>${t.sp}</td><td>${t.s}</td><td>${t.u}</td><td>${t.nl}</td><td>${t.gf}:${t.ga}</td><td>${t.d > 0 ? "+" + t.d : t.d}</td><td><b>${t.p}</b></td></tr>`).join("")}
       </tbody></table>${euLegend("hun.1")}</section>${missing ? `<p class="note"><b>Noch unvollständig:</b> ${missing} Spieltag${missing > 1 ? "e" : ""} konnte${missing > 1 ? "n" : ""} gerade nicht geladen werden. Zum Vervollständigen nach unten ziehen.</p>` : ""}<p class="note">Selbst berechnet aus allen Ergebnissen (3 Punkte pro Sieg, bei Gleichstand Tordifferenz, dann Tore). Die offizielle Tabelle kann bei Punktgleichheit anders sortiert sein. Quelle: TheSportsDB.</p>`;
   }
   if (state.compRound == null || state.compRoundFor !== slug) {
@@ -2633,7 +2647,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { las
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 // Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
 // (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
-const BUILD = "2027-01-01-5";
+const BUILD = "2027-01-01-6";
 async function checkUpdate() {
   try {
     const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
