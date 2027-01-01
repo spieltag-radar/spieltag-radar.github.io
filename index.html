@@ -386,7 +386,7 @@ nav button.active{box-shadow:inset 0 -5px 0 #fff}
 .lead{font-size:18px}.lead small{font-size:15px}.lead .v{font-size:21px}
 /* ================= Design "Art Deco" passend zum App-Icon (eingeführt 01.01.2027) =================
    Nachtblau und Gold, Überschriften in Art-Deco-Schrift, Daten in gut lesbarer Systemschrift */
-:root{--bg:#0b1a33;--card:#10254a;--card2:#13305e;--line:#d4a73a55;--text:#f7f1e1;--muted:#d9cba3;--accent:#e0b64a}
+:root{--eu-cl:#3b82f6;--eu-clq:#9cc7ff;--eu-el:#f09609;--eu-ecl:#34c759;--eu-ecp:#9be3ad;--bg:#0b1a33;--card:#10254a;--card2:#13305e;--line:#d4a73a55;--text:#f7f1e1;--muted:#d9cba3;--accent:#e0b64a}
 html,body{background:#0b1a33!important;color:#f7f1e1!important}
 body{background:radial-gradient(ellipse at 50% 0%,#17386b 0%,#0b1a33 55%) fixed!important}
 header{background:rgba(11,26,51,.95)!important;border-bottom:2px solid #d4a73a!important}
@@ -451,6 +451,13 @@ footer{font-size:15px!important}
 .seg.small{flex-wrap:wrap;overflow-x:visible;gap:6px}
 .seg.small button{flex:1 0 calc(33.33% - 4px);min-width:0!important;font-size:16px!important;padding:11px 4px!important;text-align:center!important}
 .seg.small:has(> button:nth-child(4):last-child) button{flex-basis:calc(50% - 3px)}
+/* Europäische Plätze in den Tabellen: farbiger Streifen links an der Platzierung, Legende darunter */
+.tbl tr[class*="eu-"] td.r{box-shadow:inset 5px 0 0 var(--eu)}
+.tbl tr.eu-cl{--eu:#3b82f6}.tbl tr.eu-clq{--eu:#9cc7ff}.tbl tr.eu-el{--eu:#f09609}.tbl tr.eu-ecl{--eu:#34c759}.tbl tr.eu-ecp{--eu:#9be3ad}
+.eulg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 4px;font-size:16px;color:#f7f1e1}
+.eulg span{display:inline-flex;align-items:center;gap:6px}.eulg i{width:14px;height:14px;border-radius:2px;background:var(--eu);display:inline-block}
+.sqh{text-transform:none!important}
+.tlineup .pitch{margin-top:6px}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Josefin+Sans:wght@600;700&display=swap">
 </head>
@@ -1391,14 +1398,28 @@ async function statsHTML(slug, sub) {
     entries.sort((a, b) => (+stat(a, "rank") || 99) - (+stat(b, "rank") || 99));
     html += `<section class="comp">${groups.length > 1 ? `<h2><span>${esc(String(g.name || "").replace(/^Group /, "Gruppe ").replace(/^League /, "Liga "))}</span></h2>` : ""}
       <table class="tbl"><thead><tr><th class="r">#</th><th class="t">Team</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>Diff</th><th>Pkt</th></tr></thead><tbody>
-      ${entries.map(e => `<tr class="${MY_IDS.has(e.team.id) ? "fav" : ""}" data-team="${esc(e.team.id)}"><td class="r">${esc(stat(e, "rank"))}</td>
+      ${entries.map(e => `<tr class="${MY_IDS.has(e.team.id) ? "fav" : ""}${groups.length === 1 ? euCls(slug, +stat(e, "rank")) : ""}" data-team="${esc(e.team.id)}"><td class="r">${esc(stat(e, "rank"))}</td>
         <td class="t">${e.team.logos?.[0]?.href ? `<img loading="lazy" src="${esc(e.team.logos[0].href)}" alt="">` : ""}<span>${esc(deName(e.team))}</span></td>
         <td>${esc(stat(e, "gamesPlayed"))}</td><td>${esc(stat(e, "wins"))}</td><td>${esc(stat(e, "ties"))}</td><td>${esc(stat(e, "losses"))}</td><td>${esc(stat(e, "pointsFor"))}:${esc(stat(e, "pointsAgainst"))}</td><td>${esc(stat(e, "pointDifferential"))}</td><td><b>${esc(stat(e, "points"))}</b></td></tr>`).join("")}
-      </tbody></table></section>`;
+      </tbody></table>${groups.length === 1 ? euLegend(slug) : ""}</section>`;
   }
   return html || `<div class="empty">Keine Tabelle verfügbar.</div>`;
 }
 
+// Europäische Plätze für die Saison 2027/28, je Tabellenplatz. Grundlage: UEFA-Verbandsrangliste nach 2025/26
+// (1 England, 2 Spanien, 3 Italien, 4 Deutschland, 5 Frankreich, 6 Portugal, 7 Niederlande, 22 Ungarn) und die UEFA-Zulassungsliste.
+// Pokalsieger und die zwei Zusatzplätze (European Performance Spots) können die Plätze verschieben. Geprüft am 01.01.2027.
+const EURO_TOP4 = ["cl", "cl", "cl", "cl", "el", "ecl"];
+const EURO = { "eng.1": EURO_TOP4, "esp.1": EURO_TOP4, "ita.1": EURO_TOP4, "ger.1": EURO_TOP4,
+  "fra.1": ["cl", "cl", "cl", "clq", "el", "ecl"], "por.1": ["cl", "cl", "clq", "el", "ecl"],
+  "ned.1": ["cl", "clq", "el", "ecp", "ecp", "ecp", "ecp"], "hun.1": ["clq", "ecl", "ecl"] };
+const EURO_LBL = { cl: "Champions League", clq: "Champions-League-Quali", el: "Europa League", ecl: "Conference League", ecp: "Play-offs Conference League" };
+const euCls = (slug, rank) => { const k = EURO[slug]?.[rank - 1]; return k ? " eu-" + k : ""; };
+function euLegend(slug) {
+  const l = EURO[slug]; if (!l) return "";
+  const keys = [...new Set(l)];
+  return `<div class="eulg">${keys.map(k => `<span class="eu-${k}" style="--eu:var(--eu-${k})"><i></i>${EURO_LBL[k]}</span>`).join("")}</div><p class="note">Europäische Plätze für 2027/28 nach heutigem Stand. Der Pokalsieger und zwei Zusatzplätze für die Ligen mit der besten Europapokal-Saison können die Plätze noch verschieben.</p>`;
+}
 /* ================= Ansicht: Wettbewerbe ================= */
 // Logos der Wettbewerbe: ESPN liefert eine Variante fuer dunkle Hintergruende, die NB I kommt von TheSportsDB
 const LOGO_ID = { "uefa.champions": 2, "uefa.europa": 2310, "uefa.europa.conf": 20296, "uefa.nations": 2395, "uefa.euroq": 56, "uefa.euro": 74, "fifa.worldq.uefa": 67, "fifa.world": 4, "fifa.friendly": 53, "ger.1": 10, "eng.1": 23, "esp.1": 15, "ita.1": 12, "fra.1": 9, "ned.1": 11, "por.1": 14, "ger.dfb_pokal": 2061, "eng.fa": 40, "eng.league_cup": 41 };
@@ -1638,8 +1659,8 @@ async function tsdbPage(slug) {
     });
     const list = [...tab.values()].map(t => ({ ...t, p: t.s * 3 + t.u, d: t.gf - t.ga })).sort((x, y) => y.p - x.p || y.d - x.d || y.gf - x.gf || x.n.localeCompare(y.n));
     return html + `<section class="comp"><table class="tbl"><thead><tr><th class="r">#</th><th class="t">Team</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>Diff</th><th>Pkt</th></tr></thead><tbody>
-      ${list.map((t, i) => `<tr data-team="tsdb${esc(t.id)}"><td class="r">${i + 1}</td><td class="t">${t.b ? `<img loading="lazy" src="${esc(t.b)}/tiny" alt="">` : ""}<span>${esc(t.n)}</span></td><td>${t.sp}</td><td>${t.s}</td><td>${t.u}</td><td>${t.nl}</td><td>${t.gf}:${t.ga}</td><td>${t.d > 0 ? "+" + t.d : t.d}</td><td><b>${t.p}</b></td></tr>`).join("")}
-      </tbody></table></section>${missing ? `<p class="note"><b>Noch unvollständig:</b> ${missing} Spieltag${missing > 1 ? "e" : ""} konnte${missing > 1 ? "n" : ""} gerade nicht geladen werden. Zum Vervollständigen nach unten ziehen.</p>` : ""}<p class="note">Selbst berechnet aus allen Ergebnissen (3 Punkte pro Sieg, bei Gleichstand Tordifferenz, dann Tore). Die offizielle Tabelle kann bei Punktgleichheit anders sortiert sein. Quelle: TheSportsDB.</p>`;
+      ${list.map((t, i) => `<tr class="${euCls("hun.1", i + 1).trim()}" data-team="tsdb${esc(t.id)}"><td class="r">${i + 1}</td><td class="t">${t.b ? `<img loading="lazy" src="${esc(t.b)}/tiny" alt="">` : ""}<span>${esc(t.n)}</span></td><td>${t.sp}</td><td>${t.s}</td><td>${t.u}</td><td>${t.nl}</td><td>${t.gf}:${t.ga}</td><td>${t.d > 0 ? "+" + t.d : t.d}</td><td><b>${t.p}</b></td></tr>`).join("")}
+      </tbody></table>${euLegend("hun.1")}</section>${missing ? `<p class="note"><b>Noch unvollständig:</b> ${missing} Spieltag${missing > 1 ? "e" : ""} konnte${missing > 1 ? "n" : ""} gerade nicht geladen werden. Zum Vervollständigen nach unten ziehen.</p>` : ""}<p class="note">Selbst berechnet aus allen Ergebnissen (3 Punkte pro Sieg, bei Gleichstand Tordifferenz, dann Tore). Die offizielle Tabelle kann bei Punktgleichheit anders sortiert sein. Quelle: TheSportsDB.</p>`;
   }
   if (state.compRound == null || state.compRoundFor !== slug) {
     const pastRecent = past && past.strTimestamp && Date.now() - new Date(past.strTimestamp + "Z") < 2 * 86400000;
@@ -2139,10 +2160,11 @@ async function renderTeam() {
   [...past, ...next].forEach(e => evIndex.set(e.id, e));
   const y = box.scrollTop;
   const sqSlot = `<div class="tsquad"><div class="load">Lade Kader …</div></div>`;
-  box.querySelector(".dbody").innerHTML = (team.squad ? sqSlot : "") + `<div class="tnews"></div>` + (res.status !== "fulfilled" ? `<div class="err">Ergebnisse konnten nicht geladen werden.</div>` : "") +
+  const luSlot = `<div class="tlineup"></div>`;
+  box.querySelector(".dbody").innerHTML = `<div class="tnews"></div>` + (team.squad ? luSlot + sqSlot : "") + (res.status !== "fulfilled" ? `<div class="err">Ergebnisse konnten nicht geladen werden.</div>` : "") +
     `<section class="comp"><h2><span>Letzte Spiele</span><span></span></h2>${past.map(e => matchHTML(e, e.league?.slug, { withDate: true })).join("") || `<div class="empty">Keine Spiele gefunden.</div>`}</section>` +
     `<section class="comp"><h2><span>Nächste Spiele</span><span></span></h2>${next.map(e => matchHTML(e, e.league?.slug, { withDate: true })).join("") || `<div class="empty">Keine Termine.</div>`}</section>` +
-    (team.squad ? "" : sqSlot);
+    (team.squad ? "" : luSlot + sqSlot);
   box.scrollTop = y;
   fillVideos(box);
   // Ligen des Teams, haeufigste zuerst (fuer Kader und ESPN-News braucht ESPN eine Liga)
@@ -2150,6 +2172,7 @@ async function renderTeam() {
   for (const e of [...ok(res), ...ok(fix)]) { const sl = e.league?.slug; if (sl && sl !== "club.friendly") cnt[sl] = (cnt[sl] || 0) + (COMP_BY[sl] && !COMP_BY[sl].intl && !/cup|pokal|uefa\./.test(sl) ? 10 : 1); }
   const leagues = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 3);
   teamNews(box, id, leagues);
+  teamLineup(box, id, past);
   teamSquad(box, id, leagues);
 }
 // kicker hat deutsche Team-Feeds nur fuer deutsche Vereine (Namen am 11.11.2026 einzeln geprueft), sonst ESPN-News auf Englisch
@@ -2184,6 +2207,23 @@ async function teamNews(box, id, leagues) {
 function rssItems(xml) {
   const d = new DOMParser().parseFromString(xml, "text/xml");
   return [...d.querySelectorAll("item")].map(it => ({ t: it.querySelector("title")?.textContent, d: it.querySelector("description")?.textContent, at: it.querySelector("pubDate")?.textContent, u: it.querySelector("link")?.textContent }));
+}
+// Startelf aus dem letzten Pflichtspiel (ohne Karten und Wechsel, verrät also kein Ergebnis)
+async function teamLineup(box, id, past) {
+  const el = box.querySelector(".tlineup");
+  const e = past.find(x => x.league?.slug);
+  if (!el || !e) return;
+  let r;
+  try {
+    const s = await getJSON(`${ESPN}${e.league.slug}/summary?event=${e.id}`, 30 * 60000);
+    r = (s.rosters || []).find(x => String(x.team?.id) === String(id));
+  } catch {}
+  if (team.id !== id || !r?.roster?.some(p => p.starter)) return;
+  const opp = (e.competitions?.[0]?.competitors || []).find(c => String(c.team?.id) !== String(id))?.team;
+  const when = berlin(e.date, { weekday: "short", day: "2-digit", month: "2-digit" });
+  const pitch = pitchHTML(r, { out: new Map(), list: [] }, true);
+  const list = r.roster.filter(p => p.starter).sort((a, b) => (a.formationPlace || 99) - (b.formationPlace || 99)).map(p => `<div class="pl"${p.athlete?.id ? ` data-player="${esc(p.athlete.id)}" data-pname="${esc(p.athlete.displayName || "")}"` : ""}><span class="nr">${esc(p.jersey || "")}</span><span>${esc(p.athlete?.displayName || "")} <span class="pos">${esc(POS_DE[p.position?.abbreviation] ?? p.position?.abbreviation ?? "")}</span></span><span class="ic"></span></div>`).join("");
+  el.innerHTML = `<section class="comp"><h2><span>Startelf</span><span>${esc(r.formation || "")}</span></h2><p class="note">Zuletzt am ${esc(when)}${opp ? " gegen " + esc(deName(opp)) : ""}</p>${pitch || list}</section>`;
 }
 async function teamSquad(box, id, leagues) {
   const el = box.querySelector(".tsquad");
@@ -2593,7 +2633,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { las
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 // Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
 // (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
-const BUILD = "2027-01-01-4";
+const BUILD = "2027-01-01-5";
 async function checkUpdate() {
   try {
     const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
@@ -2603,6 +2643,10 @@ async function checkUpdate() {
 }
 checkUpdate();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
+// iPhone-Web-Apps melden das Zurückholen nicht immer gleich: zusätzlich bei pageshow, focus und alle 5 Minuten prüfen
+window.addEventListener("pageshow", checkUpdate); window.addEventListener("focus", checkUpdate);
+setInterval(() => { if (!document.hidden) checkUpdate(); }, 5 * 60000);
+document.querySelector("footer")?.insertAdjacentHTML("beforeend", ` · Version ${BUILD}`);
 window.addEventListener("pageshow", e => { if (e.persisted) { cache.clear(); resume(); } });
 
 /* ================= Nach unten ziehen zum Aktualisieren (ueberall) ================= */
