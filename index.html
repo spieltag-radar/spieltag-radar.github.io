@@ -433,6 +433,20 @@ section.comp h2 span:first-child{color:#ecd68c!important;letter-spacing:1px;font
 .qgrid{gap:6px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .qgrid .ctile{height:auto;aspect-ratio:1;padding:5px;background:#1b3561!important;border:1px solid #d4a73a66!important;box-shadow:none!important}
 .qgrid .ctile .clogo{max-width:none;max-height:none;width:100%;height:100%;object-fit:contain}
+/* Größere Schrift (Korrektur vom 01.01.2027): Nebentexte mindestens 16 px, Kleinstes 15 px */
+.tile.today .meta,.meta{font-size:16px!important;opacity:1!important}
+.tile .lbl{font-size:16px!important;opacity:1!important}
+.trow .when{font-size:17px!important}.trow .when small{font-size:16px!important;opacity:.9!important}
+.trow .op small{font-size:15px!important}
+.vid,.trow .vid{font-size:16px!important;padding:6px 11px!important}
+.novid,.trow .novid,.trow .novid a{font-size:15px!important}
+.trow .reveal,.reveal{font-size:16px!important}
+.note,.status,.snapnote,.teamhint,.sub,.lrh span{font-size:16px!important}
+.lead small,.lead .sp,.sq .ag,.sqh{font-size:16px!important}
+th,.car th,.dcomp,.board .st,.board .sc .as,.stat .lbl span:nth-child(2),.pl .pos,.match .more,.ptot span{font-size:16px!important}
+.car td.c small,.srow small,.nitem small,.sq .inj,.rt,.gn,.pnm{font-size:15px!important}
+.nitem span{font-size:16px!important}
+footer{font-size:15px!important}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Josefin+Sans:wght@600;700&display=swap">
 </head>
@@ -2575,7 +2589,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { las
 window.addEventListener("pagehide", () => store.set("sr_hidden", Date.now()));
 // Selbst-Update: beim Start und beim Zurueckholen die aktuelle Version vom Server holen; ist sie neuer, neu laden
 // (am Cache vorbei, sonst zeigt das iPhone bis zu 10 Minuten die alte Seite). BUILD bei jeder Aenderung hochsetzen.
-const BUILD = "2027-01-01-2";
+const BUILD = "2027-01-01-3";
 async function checkUpdate() {
   try {
     const t = await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
